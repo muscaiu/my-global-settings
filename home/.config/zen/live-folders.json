@@ -1,0 +1,9 @@
+[
+  {
+    "name": "Hacker News",
+    "feedURL": "https://news.ycombinator.com/rss",
+    "refreshMinutes": 30,
+    "maxItems": 10,
+    "timeRange": 0
+  }
+]

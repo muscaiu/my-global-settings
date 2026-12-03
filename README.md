@@ -11,6 +11,7 @@ Backup of this Mac's global dev environment settings: Ghostty, Herdr, tmux, Herm
 - `home/.claude/` - Claude Code global settings, orchestrator mode command/hooks/statusline, and the `/t3-crew` skills for T3 Code
 - `home/.pi/` - pi coding agent `/orchestrator` extension (orchestrator mode only)
 - `home/.claude/skills/`, `home/.codex/skills/`, `home/.cursor/skills/`, `home/.pi/agent/skills/` - `t3-crew` and `t3-crew-default` skills so crew mode works whichever harness is the T3 Code orchestrator (see T3 Crew below)
+- `home/.config/zen/` - portable Zen preferences, shortcuts, extension inventory, and Hacker News Live Folder recipe (macOS and Omarchy/Linux)
 - `home/.config/zed/` - Zed settings and custom themes (secrets and machine-specific entries removed)
 - `home/Library/Preferences/eu.exelban.Stats.plist` - Stats (exelban/stats) menu bar monitor preferences
 - `home/Library/Preferences/com.sessionwatcher.app.plist` - SessionWatcher menu bar AI usage monitor preferences (license and machine state removed)
@@ -100,6 +101,17 @@ If `~/.claude/settings.json` already exists, merge it manually instead of overwr
 If `~/.config/opencode/opencode.json` already exists, merge it manually instead of overwriting it. Preserve existing providers, agents, permissions, and MCP servers, then add the notifier plugin entry if missing.
 
 If `~/.zshrc` already exists, merge it manually instead of overwriting it. Preserve local PATH entries, language/runtime managers, aliases, and machine-specific CLI setup.
+
+## Zen Browser
+
+Install the Mac's portable Zen settings on Omarchy/Linux or another Mac after starting Zen once and quitting it:
+
+```sh
+python3 scripts/install-zen.py --dry-run
+python3 scripts/install-zen.py
+```
+
+This backs up existing files, merges a managed preferences block and custom shortcuts, and preserves account/session data. See [the Zen setup notes](home/.config/zen/README.md) for profile selection, extension installation, the Hacker News Live Folder, and rollback. Apple's iCloud Passwords integration is Mac-only; configure a separate password manager on Omarchy. Built-in password saving remains disabled as on the source Mac.
 
 ## Zed
 

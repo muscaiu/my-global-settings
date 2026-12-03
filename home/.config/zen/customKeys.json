@@ -1,0 +1,12 @@
+{
+  "key_inspector": {},
+  "zen-library-toggle": {
+    "modifiers": "accel,alt",
+    "key": "L"
+  },
+  "key_newNavigator": {},
+  "key_newNavigatorTab": {
+    "modifiers": "accel",
+    "key": "N"
+  }
+}

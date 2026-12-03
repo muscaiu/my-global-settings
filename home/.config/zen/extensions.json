@@ -1,0 +1,16 @@
+{
+  "crossPlatform": [
+    {
+      "name": "uBlock Origin",
+      "id": "uBlock0@raymondhill.net",
+      "url": "https://addons.mozilla.org/firefox/addon/ublock-origin/"
+    }
+  ],
+  "macOSOnly": [
+    {
+      "name": "iCloud Passwords",
+      "id": "password-manager-firefox-extension@apple.com",
+      "url": "https://addons.mozilla.org/firefox/addon/icloud-passwords/"
+    }
+  ]
+}
