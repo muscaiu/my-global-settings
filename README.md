@@ -8,16 +8,18 @@ Backup of this Mac's global dev environment settings: Ghostty, Herdr, tmux, Herm
 - `home/.config/herdr/` - Herdr theme, UI, history, keybindings, and plugin registration
 - `home/.config/opencode/` - Global opencode config, custom agents, and notifier plugin setup
 - `home/.hermes/` - Portable Hermes personality prompts and custom skills
-- `home/.claude/` - Claude Code global settings, orchestrator mode command/hooks/statusline, and the `/t3-crew` skills for T3 Code
+- `home/.claude/` - Claude Code global settings, orchestrator mode command/hooks/statusline
 - `home/.pi/` - pi coding agent `/orchestrator` extension (orchestrator mode only)
-- `home/.claude/skills/`, `home/.codex/skills/`, `home/.cursor/skills/`, `home/.pi/agent/skills/` - `t3-crew` and `t3-crew-default` skills so crew mode works whichever harness is the T3 Code orchestrator (see T3 Crew below)
 - `home/.config/zen/` - portable Zen preferences, shortcuts, extension inventory, and Hacker News Live Folder recipe (macOS and Omarchy/Linux)
+- `skills/` - shared T3 Code skills (`t3-crew`, `t3-crew-default`, `council`, `growth`, `automation-health`; see [Skills](#skills) below)
+- `hq/` - HQ, the front-door T3 Code thread: contract (`CLAUDE.md`) and memory templates (see HQ below)
 - `home/.config/zed/` - Zed settings and custom themes (secrets and machine-specific entries removed)
 - `home/Library/Preferences/eu.exelban.Stats.plist` - Stats (exelban/stats) menu bar monitor preferences
 - `home/Library/Preferences/com.sessionwatcher.app.plist` - SessionWatcher menu bar AI usage monitor preferences (license and machine state removed)
 - `home/bin/src/copyshotimage.m` - screenshot-to-clipboard helper (see Screenshots below)
 - `home/.tmux.conf` - tmux config
 - `home/.zshrc` - zsh, oh-my-zsh, Powerlevel10k, and autocomplete setup
+- `scripts/fastmail-latency-test.py` - diagnostic that times Fastmail push vs polling against server receipt time (needs a read-only API token; none stored in the repo)
 - `projects/` - reusable, named project profiles for agent guidance and workflows
 
 ## Screenshots
@@ -34,24 +36,50 @@ A compiled helper is used on purpose: macOS blocks background shell scripts from
 
 Restore the thumbnail with `defaults write com.apple.screencapture show-thumbnail -bool true && killall SystemUIServer`. The uninstall command is printed by the script.
 
-## T3 Crew
+## Skills
 
-`/t3-crew` turns the current T3 Code thread into an orchestrator that runs a dev (and optionally tester and reviewer) as T3 child tasks, with a model picked per role. `/t3-crew-default` skips the questions and uses a fixed crew: dev = Claude Opus 5.5, reviewer = Cursor Auto. Both are user-invoked only.
+Run `./scripts/install-skills.sh` to install the local reports. HQ accepts `/growth howmuchleft 7`, `/growth all 28` and `/automation-health`. Codex also accepts `$growth` and `$automation-health`. The reports use the Mac's existing vault, local SEO data and read-only service access. Missing data remains unknown.
+
+Run `python3 scripts/install-project-routing.py mac` to link personal-project guidance. On Omarchy the same installer runs with `omarchy` from `~/.config/cris-routing` alongside `hq/personal-omarchy.md` and `scripts/hq-inbox.py`. It preserves existing unrelated instruction files. A returning Mac can list request references with `python3 scripts/hq-inbox.py list` over existing SSH. Verify the source in T3 before responding or acknowledging. No listener or extra scheduled task is required.
+
+T3 Code skills live once under `skills/<name>/` (harness-neutral `SKILL.md` plus Codex's `agents/openai.yaml`). The installer symlinks each folder into all four harness skill directories so edits in the repo are live everywhere.
 
 ```sh
-./scripts/install-t3-crew.sh
+./scripts/install-skills.sh
 ```
 
-| Harness | Skill folder | Invoke |
-|---|---|---|
-| Claude Code | `~/.claude/skills/` | `/t3-crew`, `/t3-crew-default` |
-| Codex | `~/.codex/skills/` | `$t3-crew`, `$t3-crew-default` |
-| Cursor | `~/.cursor/skills/` | `/t3-crew`, `/t3-crew-default` |
-| pi | `~/.pi/agent/skills/` | `/skill:t3-crew`, `/skill:t3-crew-default` |
+Add a new skill: create `skills/<name>/SKILL.md`, run the installer, restart T3 Code once. Use `--copy` (or `--copy pi` etc.) if a harness does not follow symlinks.
 
-The Claude copies name Claude-only tools (`ToolSearch`, `AskUserQuestion`, `mcp__t3-code__*`). The Codex, Cursor, and pi copies are harness-neutral: they call the `t3-code` MCP tools however that harness exposes them and fall back to plain-text questions. All four share `~/.claude/t3-crew/last.json`, so `last` works from any harness. Keep the four copies in sync when editing; the non-Claude ones differ only in the invoke syntax, skill path, and frontmatter. Codex disables implicit invocation through `agents/openai.yaml`.
+| Skill | What it does |
+|---|---|
+| `t3-crew` | Orchestrator with wizard: pick dev / dev+reviewer / dev+tester+reviewer and models per role; runs until `off`. Shared state: `~/.claude/t3-crew/last.json`. |
+| `t3-crew-default` | Same, fixed crew: dev = Claude Opus 5.5, reviewer = Codex GPT-6.1 Sol; no wizard. |
+| `council` | One-shot review with **Codex GPT-6.1 Sol** and **Antigravity Gemini 4 Neon**; merges findings. Args: `staged`, branch, range, `pr <n>`, or default uncommitted + branch-only commits. |
 
-Requires the T3 Code MCP tools to be available to the harness; if they are missing the skill says so and stops. Not verified yet: that each harness actually receives the `t3-code` tools when it is the orchestrator.
+| Harness | `t3-crew` | `t3-crew-default` | `council` |
+|---|---|---|---|
+| Claude Code | `/t3-crew` | `/t3-crew-default` | `/council` |
+| Codex | `$t3-crew` | `$t3-crew-default` | `$council` |
+| Antigravity (Gemini) | `/t3-crew` | `/t3-crew-default` | `/council` |
+| pi | `/skill:t3-crew` | `/skill:t3-crew-default` | `/skill:council` |
+
+Requires T3 Code MCP tools (`delegate_task`, …) on the orchestrator harness; skills stop if tools are missing. Not verified yet: every harness receives `t3-code` tools when acting as orchestrator.
+
+## HQ
+
+HQ is one pinned T3 Code thread (🏛️, in its own `HQ` project) that you go to for anything. It answers what it can directly, sends follow-ups to existing threads, proposes new threads (and launches them once you say yes), and runs one-off child tasks. It records everything it hands out in a ledger, so asking "status" gives a summary of what needs you, what's in progress, and what's done.
+
+```sh
+./scripts/install-hq.sh            # default ~/Projects/Personal/hq
+```
+
+- `hq/CLAUDE.md` is the contract. The installer symlinks it into the HQ folder, so edits here take effect there.
+- `profile.md` (your style and preferences), `projects.md` (what each project is), `ledger.md` (open and done work), `proposals.md` (parked ideas) and `history/` (long per-project memory) are HQ's memory. They are copied from `hq/templates/` only when missing and are never committed, since HQ rewrites them as it learns. Say "remember …" or correct it, and it updates `profile.md`.
+- In T3 Code, add the HQ folder as a project, give it the 🏛️ emoji icon, pin it, and title the thread `🏛️ HQ`.
+- `scripts/ai-usage.sh` prints what's left on the Claude, Codex and Antigravity plans (from the HowMuchLeft app's cache) and whether the free local Qwen on the M5 is up. HQ runs it before delegating, to spread work across the subscriptions.
+- **Updates overview** moved to the servers project (`~/Projects/Personal/servers`): page `servers/updates/index.html`, collector `servers/scripts/updates-snapshot.mjs`, daily LaunchAgent installer `servers/scripts/install-updates-snapshot.sh`. See that README.
+
+Claude-only for now. To port it to Codex/Cursor, use the same contract as `AGENTS.md` with the `@` imports replaced by "read these files first".
 
 ## Project Profiles
 
@@ -84,11 +112,11 @@ cp -R home/.config/opencode ~/.config/
 cp -R home/.claude/commands ~/.claude/
 cp -R home/.claude/hooks ~/.claude/
 cp -R home/.claude/scripts ~/.claude/
-mkdir -p ~/.claude/skills
-cp -R home/.claude/skills/t3-crew home/.claude/skills/t3-crew-default ~/.claude/skills/
+./scripts/install-skills.sh
 cp home/.claude/settings.json ~/.claude/
 mkdir -p ~/.pi/agent/extensions
 cp -n home/.pi/agent/extensions/orchestrator.ts ~/.pi/agent/extensions/
+cp -n home/.pi/agent/extensions/uncensored-boss.ts ~/.pi/agent/extensions/
 cp home/.tmux.conf ~/
 cp home/.zshrc ~/
 ./scripts/install-hermes-orchestrator.sh
@@ -112,6 +140,25 @@ python3 scripts/install-zen.py
 ```
 
 This backs up existing files, merges a managed preferences block and custom shortcuts, and preserves account/session data. See [the Zen setup notes](home/.config/zen/README.md) for profile selection, extension installation, the Hacker News Live Folder, and rollback. Apple's iCloud Passwords integration is Mac-only; configure a separate password manager on Omarchy. Built-in password saving remains disabled as on the source Mac.
+
+## Pi Uncensored Boss mode
+
+In a T3 Code thread using Pi, run `/uncensored-boss` to show the 👑 Uncensored Boss
+badge above the composer and prefix the task title with 👑 in the sidebar. Run
+`/uncensored-boss off` to remove both indicators or
+`/uncensored-boss status` to check the current state. Pi saves the setting
+once the session has a conversation.
+
+While enabled, Pi considers handing substantial coding work to Claude Opus 5.5
+or Antigravity Gemini 4 Neon. It prefers the idle provider with more remaining quota
+when comparable figures are available and uses Claude first when quota is
+unknown. Codex GPT-6.1-Sol is the fallback when both preferred targets are busy or
+unavailable. Pi checks the results and handles small tasks directly.
+
+After installing the extension, use **Settings → Providers → Refresh provider
+status** in T3 Code to refresh slash-command discovery. Select Pi in the composer
+and type `/uncensored-boss`. Start a fresh Pi session if the existing session was
+started before the extension was installed.
 
 ## Zed
 
@@ -186,6 +233,8 @@ plutil -convert xml1 home/Library/Preferences/eu.exelban.Stats.plist
 Then remove any `<UUID>_details` keys (disk-specific) before committing.
 
 ## SessionWatcher (menu bar AI usage monitor)
+
+No longer used since 7 Dec 2026 (replaced by HowMuchLeft, ~/Projects/Personal/howmuchleft). Kept for reference.
 
 SessionWatcher shows Claude, Codex, and Cursor usage limits in the menu bar. Its portable preferences are stored as `home/Library/Preferences/com.sessionwatcher.app.plist`. The notable setting is `SW.showRemainingPercentage` = `true` ("Show remaining % instead of used" in Settings > General), plus the menu bar display modes and enabled providers.
 
@@ -364,18 +413,7 @@ Not backed up: `home/.claude/hooks/herdr-agent-state.sh` (and its opencode count
 
 On a new machine, orchestrator mode still needs Herdr running with `HERDR_ENV`, `HERDR_SOCKET_PATH`, and `HERDR_PANE_ID` set in the pane for pane adoption/delegation to work; the command/hooks/statusline alone don't require it just to toggle on/off/status.
 
-### T3 crew (T3 Code)
-
-`home/.claude/skills/t3-crew/` and `home/.claude/skills/t3-crew-default/` are user-invoked Claude Code skills for T3 Code. They turn the current thread into an orchestrator that runs a preset crew of T3 child tasks (`delegate_task`) for every request until turned off.
-
-- `/t3-crew [task]` - wizard: pick a preset (dev, dev + reviewer, or dev + tester + reviewer), then a model per agent from the live T3 provider catalog (Claude, Codex, Cursor)
-- `/t3-crew last` - skip the wizard and reuse the crew saved in `~/.claude/t3-crew/last.json`
-- `/t3-crew-default [task]` - no questions: dev = Claude Opus 5.5, reviewer = Cursor Auto (reads `t3-crew/SKILL.md` for the shared behavior, so install both together)
-- `/t3-crew off` or `/t3-crew-default off` - turn crew mode off
-
-Needs T3 Code with its MCP tools (`orchestrator_capabilities`, `delegate_task`, ...) and the providers/models you pick signed in on that machine. `~/.claude/t3-crew/last.json` is per-machine state written by the skills, so it is not tracked; the first `/t3-crew` run on a new machine creates it.
-
-Codex, Cursor, and pi have their own copies of these skills; see [T3 Crew](#t3-crew) above, and `./scripts/install-t3-crew.sh` installs all four.
+T3 Code crew skills are documented under [Skills](#skills); install with `./scripts/install-skills.sh`.
 
 ## pi Orchestrator
 

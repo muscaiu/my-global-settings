@@ -187,3 +187,14 @@ cursor() {
 # <<< oh-my-opencode-slim background subagents <<<
 
 herdr-boss() { pi --model herdr/boss "$@"; }
+
+# fnm: switch Node to the version in a project's .nvmrc on cd. Keep this after the
+# other PATH edits so fnm's Node wins. stderr is dropped only for this startup call,
+# because its "Using Node ..." line would trigger the Powerlevel10k instant prompt warning.
+if command -v fnm >/dev/null 2>&1; then
+  eval "$(fnm env --use-on-cd --version-file-strategy=recursive 2>/dev/null)"
+  # The default is Homebrew's Node ("system"), so zsh caches its path. Rehash after
+  # each switch, otherwise `node` keeps pointing at the cached one.
+  _fnm_rehash_hook() { rehash }
+  add-zsh-hook chpwd _fnm_rehash_hook
+fi
