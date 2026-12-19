@@ -1,0 +1,6 @@
+interface:
+  display_name: "Ship"
+  short_description: "Check, merge, deploy and verify this thread's change"
+  default_prompt: "Use $ship to ship this thread's change."
+policy:
+  allow_implicit_invocation: false

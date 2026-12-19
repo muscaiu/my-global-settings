@@ -1,0 +1,4 @@
+interface:
+  display_name: "Automation Health"
+  short_description: "Check T3 schedules for missed or duplicate runs"
+  default_prompt: "Use $automation-health to check my T3 schedules."

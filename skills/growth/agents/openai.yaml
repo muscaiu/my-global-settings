@@ -1,0 +1,4 @@
+interface:
+  display_name: "Product Growth"
+  short_description: "Find growth gaps across Cristian's products"
+  default_prompt: "Use $growth to find one evidence-based next step for HowMuchLeft."
