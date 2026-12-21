@@ -39,7 +39,7 @@ Rules:
 - Explain what actually changed, the real outcomes, key numbers, and decisions in plain English. Keep important details without reciting file inventories.
 - NEVER read out file names, file paths, repo paths, script names, URLs, commit hashes, UUIDs, IP addresses, ports, CLI flags, or markdown syntax (talk about what each change does instead of naming files like mods.js or README.md).
 - Clearly mention any suggestions or recommendations from the reply.
-- If the user needs to do something, approve something, or answer a question, state that clearly at the end—but ONLY when the reply actually asks for it. Never invent a closing question or add filler like "Is there anything else?".
+- Only mention actions needed from the user if the message actually asks them to do, approve, or answer something. Do not add a closing question if the message doesn't have one.
 - Spell out keyboard shortcuts naturally (say "Command E", "Command Shift E", "Shift click").
 - Use natural contractions and 2 to 5 crisp, conversational sentences. Output ONLY the spoken lines.`;
 
@@ -256,6 +256,12 @@ Rules:
         .replace(/`([^`]+)`/g, "$1")
         .replace(/\s+/g, " ")
         .trim();
+      // Drop hallucinated generic closing questions if the original reply asked nothing
+      if (!raw.includes("?")) {
+        spoken = spoken
+          .replace(/\s+(?:Is there anything else|Anything else|Let me know if you need anything)[^.?!]*[.?!]?\s*$/i, "")
+          .trim();
+      }
       if (!spoken || spoken.length < 10) return null;
 
       if (rewriteCache.size >= 30) {
