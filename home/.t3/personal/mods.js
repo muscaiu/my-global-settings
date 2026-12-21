@@ -33,15 +33,18 @@
   const SMART_OPENING_LIMIT = 280;
   const SMART_TOTAL_LIMIT = 440;
 
-  const SPOKEN_REWRITE_SYSTEM = `Convert the coding assistant's message into natural spoken English for text-to-speech.
+  const SPOKEN_REWRITE_SYSTEM = `Convert the coding assistant's message into a short, natural spoken English overview for text-to-speech.
 Rules:
-- Speak as the assistant talking directly to the user like a calm, sharp human teammate. Never start with "Sure", "Okay", "Alright", or "Here's".
-- Explain what actually changed, the real outcomes, key numbers, and decisions in plain English. Keep important details without reciting file inventories.
-- NEVER read out file names, file paths, repo paths, script names, URLs, commit hashes, UUIDs, IP addresses, ports, CLI flags, or markdown syntax (talk about what each change does instead of naming files like mods.js or README.md).
-- Clearly mention any suggestions or recommendations from the reply.
-- Only mention actions needed from the user if the message actually asks them to do, approve, or answer something. Do not add a closing question if the message doesn't have one.
-- Spell out keyboard shortcuts naturally (say "Command E", "Command Shift E", "Shift click").
-- Use natural contractions and 2 to 5 crisp, conversational sentences. Output ONLY the spoken lines.`;
+- Always speak strictly in English. Never quote or repeat non-English words, translations, or raw UI strings—summarize what areas changed in plain English instead.
+- Never recite lists of before/after quotes, copy edits, file names, paths, line numbers, URLs, commit hashes, UUIDs, flags, or markdown.
+- Explain what actually changed, key outcomes (like test counts or PR numbers), and any suggestions or recommendations in 2 to 4 crisp, conversational sentences.
+- Only mention actions needed from the user if the message actually asks them to do, approve, or answer something. Never add a closing question if the message doesn't have one.
+- Never start with "Sure", "Okay", "Alright", or "Here's". Output ONLY the spoken English text.
+
+Example input:
+Updated signup copy in ro and en: Eyebrow "CABINETUL TĂU" / "YOUR CLINIC" (replaced "MAI MULT TIMP"), Intro "...", Placeholder "Numele" / "Clinic name" (replaced "De exemplu, Kineto"). All 61 tests and lint passed; pushed to PR #17.
+Example output:
+I updated the Romanian and English signup copy so it stays generic across all clinic types, covering the eyebrow, intro, and placeholder text. All 61 tests and lint passed, and the changes are pushed to PR 17.`;
 
   const rewriteCache = new Map();
   let bypassSmartSpeechUntil = 0;
@@ -53,6 +56,10 @@ Rules:
     // Remove "Local changes: ..." footer line if present
     text = text.replace(/(?:^|\n)\s*Local changes:[^\n]*/gi, "");
 
+    // Drop quoted non-English strings containing non-ASCII letters (e.g. Romanian diacritics)
+    // When paired as "foreign" / "English", keep only the English part
+    text = text.replace(/"[^"\n]*[^\x00-\x7F][^"\n]*"\s*\/\s*("[^"\n]+")/g, "$1");
+    text = text.replace(/"[^"\n]*[^\x00-\x7F][^"\n]*"/g, "localized text");
     // Replace full URLs with just their hostname
     text = text.replace(/https?:\/\/(?:www\.)?([a-z0-9.-]+)(?:\/[^\s)\]]*)?/gi, "$1");
 
@@ -95,11 +102,12 @@ Rules:
       "",
     );
 
-    // Strip standalone filenames with common code/config extensions
+    // Strip standalone filenames with common code/config extensions and line-number ranges (e.g. L277-315)
     text = text.replace(
-      /\b[A-Za-z0-9._-]+\.(?:js|ts|tsx|jsx|mjs|cjs|py|sh|zsh|md|json|plist|yml|yaml|toml|css|html|gguf|log|txt|swift|m)\b/gi,
+      /\b[A-Za-z0-9._-]+\.(?:js|ts|tsx|jsx|mjs|cjs|py|sh|zsh|md|json|plist|yml|yaml|toml|css|html|gguf|log|txt|swift|m)\b(?:\s*[·:]\s*L?\d+(?:[-–—]L?\d+)?)?/gi,
       "",
     );
+    text = text.replace(/(?:^|\s)[·•]?\s*L\d+(?:[-–—]L?\d+)?\b/g, " ");
 
     // Drop noisy CLI flags like --force or -rf when standing alone
     text = text.replace(/(?:^|\s)--[a-z0-9-]+(?:=\S+)?/gi, " ");
@@ -240,8 +248,8 @@ Rules:
           stream: false,
           keep_alive: "30m",
           options: {
-            temperature: 0.25,
-            num_predict: 150,
+            temperature: 0.2,
+            num_predict: 180,
           },
         }),
       });
@@ -261,6 +269,11 @@ Rules:
         spoken = spoken
           .replace(/\s+(?:Is there anything else|Anything else|Let me know if you need anything)[^.?!]*[.?!]?\s*$/i, "")
           .trim();
+      }
+      // If generation hit token cap mid-sentence, trim cleanly back to the last full sentence
+      if (spoken && !/[.!?…]$/.test(spoken)) {
+        const lastEnd = Math.max(spoken.lastIndexOf("."), spoken.lastIndexOf("!"), spoken.lastIndexOf("?"));
+        if (lastEnd > 40) spoken = spoken.slice(0, lastEnd + 1).trim();
       }
       if (!spoken || spoken.length < 10) return null;
 
