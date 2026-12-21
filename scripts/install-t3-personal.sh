@@ -99,7 +99,7 @@ if [[ -n "$OLLAMA_BIN" ]]; then
     <key>OLLAMA_HOST</key>
     <string>127.0.0.1:11434</string>
     <key>OLLAMA_ORIGINS</key>
-    <string>t3code://*,t3code-dev://*</string>
+    <string>*</string>
     <key>OLLAMA_KEEP_ALIVE</key>
     <string>30m</string>
     <key>OLLAMA_FLASH_ATTENTION</key>

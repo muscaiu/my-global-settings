@@ -237,9 +237,10 @@ I updated the signup and login copy so it stays generic across all clinic types.
     const timer = setTimeout(() => controller.abort(), OLLAMA_TIMEOUT_MS);
     const t0 = performance.now();
     try {
+      // Use text/plain so Chromium sends a CORS simple POST with zero OPTIONS preflight
       const resp = await origFetch(OLLAMA_URL, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "text/plain" },
         signal: controller.signal,
         body: JSON.stringify({
           model: OLLAMA_MODEL,
