@@ -26,25 +26,32 @@
   const SMART_SPEECH_ENABLED = true;
   const OLLAMA_ENABLED = true;
   const OLLAMA_URL = "http://127.0.0.1:11434/api/generate";
-  const OLLAMA_MODEL = "qwen2.5:3b";
-  const OLLAMA_TIMEOUT_MS = 4500;
+  const OLLAMA_MODEL = "qwen2.5:7b";
+  const OLLAMA_TIMEOUT_MS = 9000; // Covers cold model load; warm calls finish in ~0.7-1.2s
   const OLLAMA_MIN_CHARS = 120; // Ultra-short plain replies speak directly with 0ms delay
   const SMART_SHORT_THRESHOLD = 320; // Fallback filter threshold if Ollama is unavailable
   const SMART_OPENING_LIMIT = 280;
   const SMART_TOTAL_LIMIT = 440;
 
-  const SPOKEN_REWRITE_SYSTEM = `Turn the coding assistant's message into a brief, high-level spoken English overview for a busy developer.
-Rules:
-- Keep it to 1 to 3 short, natural sentences. Sound like a calm human teammate giving a quick status update.
-- Focus ONLY on: (1) the high-level outcome of what was done, (2) any important suggestions, caveats, or blockers, and (3) anything that needs the user's attention, approval, or answer.
-- Skip granular implementation details: do NOT enumerate individual bullet items, UI fields, copy strings, translations, file names, paths, line numbers, URLs, hashes, or flags. Evaluate what actually matters for a high-level overview and drop the rest.
-- Speak strictly in English—never quote or translate non-English snippets; just skip them if they're detail.
-- Only mention user action if the message actually asks for something. Never invent a closing question, and never start with "Sure", "Okay", "Alright", or "Here's". Output ONLY the spoken lines.
+  const SPOKEN_REWRITE_SYSTEM = `Summarize this coding agent's message into a very brief, natural spoken English status update for a busy developer.
 
-Example input:
-Updated /signup and /login copy in ro and en to stay generic across all clinic types: Eyebrow ..., Intro ..., Card body ..., Placeholder ..., Step 3 heading ... All app tests (61/61), lint, and typecheck passed; pushed to PR #17.
-Example output:
-I updated the signup and login copy so it stays generic across all clinic types. All 61 tests, lint, and typecheck passed, and the changes are pushed to PR 17.`;
+Strict rules:
+- Maximum 2 short sentences (3 ONLY if there is an important caveat, suggestion, or action needed from the user).
+- State ONLY: (1) the high-level goal/outcome of what was done, (2) whether checks/push succeeded or failed, and (3) any suggestion or action that needs the user's attention.
+- DO NOT list sub-items, bullet points, individual UI labels (like eyebrow, intro, card body, placeholder, headings), quotes, before/after text, translations, file names, line numbers, or technical details. Summarize the whole change at one level higher.
+- Strictly English only—never quote, pronounce, or translate non-English text.
+- If nothing needs the user's attention, do NOT say "ready for review", "let me know", or ask a question.
+- Never start with "Sure", "Okay", "Alright", or "Here's". Output ONLY the spoken sentences.
+
+Example 1 input:
+Updated /signup and /login copy in ro and en to stay generic across all clinic types: Eyebrow "X" / "Y" (replaced "Z"), Intro "...", Card body "...", Placeholder "...", Step 3 heading "...". All app tests (61/61), lint, and typecheck passed; pushed to PR #17.
+Example 1 output:
+I updated the signup and login copy so it stays generic across all clinic types. All 61 tests, lint, and typecheck passed, and the changes are pushed to PR 17.
+
+Example 2 input:
+Migrated the Stripe webhook handler and updated 4 unit tests. All 38 tests pass. I recommend rotating the staging webhook secret before merging. Ready for you to approve merging PR #42?
+Example 2 output:
+I migrated the Stripe webhook handler and all 38 tests pass. I recommend rotating the staging webhook secret before merging, and PR 42 is ready for your approval.`;
 
   const rewriteCache = new Map();
   let bypassSmartSpeechUntil = 0;
@@ -56,10 +63,10 @@ I updated the signup and login copy so it stays generic across all clinic types.
     // Remove "Local changes: ..." footer line if present
     text = text.replace(/(?:^|\n)\s*Local changes:[^\n]*/gi, "");
 
-    // Drop quoted non-English strings containing non-ASCII letters (e.g. Romanian diacritics)
-    // When paired as "foreign" / "English", keep only the English part
+    // Drop "(replaced ...)" parentheticals and quoted non-English strings
+    text = text.replace(/\(\s*replaced\b[^)\n]*\)/gi, "");
     text = text.replace(/"[^"\n]*[^\x00-\x7F][^"\n]*"\s*\/\s*("[^"\n]+")/g, "$1");
-    text = text.replace(/"[^"\n]*[^\x00-\x7F][^"\n]*"/g, "localized text");
+    text = text.replace(/"[^"\n]*[^\x00-\x7F][^"\n]*"/g, "");
     // Replace full URLs with just their hostname
     text = text.replace(/https?:\/\/(?:www\.)?([a-z0-9.-]+)(?:\/[^\s)\]]*)?/gi, "$1");
 
@@ -87,10 +94,14 @@ I updated the signup and login copy so it stays generic across all clinic types.
     // Strip standalone hex hashes / commit SHAs (7-40 hex chars containing both letters & digits)
     text = text.replace(/\b(?:commit\s+)?(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/gi, "");
 
-    // Strip absolute, home-relative, dot-relative, and multi-segment file paths
+    // Strip multi-segment file paths (keep single-word URL routes like /signup -> signup)
     text = text.replace(
-      /(?:^|(?<=[\s(\["'`]))(?:~\/|\/|\.{1,2}\/)[A-Za-z0-9._/@-]+(?::\d+(?:-\d+)?)?/g,
+      /(?:^|(?<=[\s(\["'`]))(?:~\/|\.{1,2}\/|\/[A-Za-z0-9._-]+\/)[A-Za-z0-9._/@-]+(?::\d+(?:-\d+)?)?/g,
       "",
+    );
+    text = text.replace(
+      /(?:^|(?<=[\s(\["'`]))\/([a-z][a-z0-9_-]{1,24})\b/gi,
+      "$1",
     );
     text = text.replace(
       /\b(?:[A-Za-z0-9._-]+\/){2,}[A-Za-z0-9._-]+(?::\d+(?:-\d+)?)?/g,
@@ -102,12 +113,12 @@ I updated the signup and login copy so it stays generic across all clinic types.
       "",
     );
 
-    // Strip standalone filenames with common code/config extensions and line-number ranges (e.g. L277-315)
+    // Strip standalone filenames with common code/config extensions and line-number ranges
     text = text.replace(
-      /\b[A-Za-z0-9._-]+\.(?:js|ts|tsx|jsx|mjs|cjs|py|sh|zsh|md|json|plist|yml|yaml|toml|css|html|gguf|log|txt|swift|m)\b(?:\s*[·:]\s*L?\d+(?:[-–—]L?\d+)?)?/gi,
+      /\b[A-Za-z0-9._-]+\.(?:js|ts|tsx|jsx|mjs|cjs|py|sh|zsh|md|json|plist|yml|yaml|toml|css|html|gguf|log|txt|swift|m)\b(?:\s*[·:,]\s*(?:lines?\s*)?L?\d+(?:\s*(?:[-–—]|to|through)\s*L?\d+)?)?/gi,
       "",
     );
-    text = text.replace(/(?:^|\s)[·•]?\s*L\d+(?:[-–—]L?\d+)?\b/g, " ");
+    text = text.replace(/(?:^|\s)[·•,]?\s*(?:lines?\s+\d+(?:\s*(?:[-–—]|to|through)\s*\d+)?|L\d+(?:[-–—]L?\d+)?)\b/gi, " ");
 
     // Drop noisy CLI flags like --force or -rf when standing alone
     text = text.replace(/(?:^|\s)--[a-z0-9-]+(?:=\S+)?/gi, " ");
@@ -249,8 +260,9 @@ I updated the signup and login copy so it stays generic across all clinic types.
           stream: false,
           keep_alive: "30m",
           options: {
-            temperature: 0.2,
-            num_predict: 120,
+            temperature: 0.15,
+            num_ctx: 4096,
+            num_predict: 95,
           },
         }),
       });
@@ -265,10 +277,13 @@ I updated the signup and login copy so it stays generic across all clinic types.
         .replace(/`([^`]+)`/g, "$1")
         .replace(/\s+/g, " ")
         .trim();
-      // Drop hallucinated generic closing questions if the original reply asked nothing
+      // Drop hallucinated generic closing filler if the original reply asked nothing
       if (!raw.includes("?")) {
         spoken = spoken
-          .replace(/\s+(?:Is there anything else|Anything else|Let me know if you need anything)[^.?!]*[.?!]?\s*$/i, "")
+          .replace(
+            /\s+(?:Is there anything else|Anything else|Let me know if you need anything|Ready for (?:your )?review)[^.?!]*[.?!]?\s*$/i,
+            "",
+          )
           .trim();
       }
       // If generation hit token cap mid-sentence, trim cleanly back to the last full sentence
@@ -346,13 +361,17 @@ I updated the signup and login copy so it stays generic across all clinic types.
                 const aiSpoken = await rewriteWithOllama(origFetch, payload.text);
                 const rewritten = aiSpoken || smartSpeechText(payload.text);
                 if (rewritten && rewritten !== payload.text) {
+                  window.__t3LastSpoken = {
+                    raw: payload.text,
+                    spoken: rewritten,
+                    source: aiSpoken ? OLLAMA_MODEL : "instant-filter",
+                    at: new Date().toISOString(),
+                  };
                   payload.text = rewritten;
                   const newBody = JSON.stringify(payload);
-                  if (!aiSpoken) {
-                    console.info(
-                      `[t3-personal-mods] Instant filter: ${beforeLen} -> ${rewritten.length} chars`,
-                    );
-                  }
+                  console.info(
+                    `[t3-personal-mods] Speaking (${aiSpoken ? OLLAMA_MODEL : "fallback"}, ${beforeLen} -> ${rewritten.length} chars): ${rewritten}`,
+                  );
 
                   if (input instanceof Request && (!init || init.body == null)) {
                     const headers = new Headers(input.headers);
@@ -381,6 +400,20 @@ I updated the signup and login copy so it stays generic across all clinic types.
 
   // Install immediately (runs before T3's main module)
   installSpeechFetchInterceptor();
+
+  // Silently pre-warm Ollama in the background so the first reply rewrites in <1s
+  if (OLLAMA_ENABLED && typeof window.fetch === "function") {
+    fetch(OLLAMA_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify({
+        model: OLLAMA_MODEL,
+        prompt: "",
+        keep_alive: "30m",
+        options: { num_ctx: 4096 },
+      }),
+    }).catch(() => {});
+  }
 
   // --- Helpers ---
   function isAutoplayEnabled() {

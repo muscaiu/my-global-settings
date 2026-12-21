@@ -37,7 +37,7 @@ Then activate once in T3 Code via **View → Use Custom Frontend…** → `~/.t3
 What it includes:
 - **Auto-sync on Nightly updates:** `sync-frontend.py` + `com.cris.t3-personal-frontend-sync` LaunchAgent extract Nightly's bundled UI from `app.asar` into `~/.t3/personal/frontend/` and inject `mods.js` automatically whenever Nightly updates or `mods.js` is edited.
 - **Voice & autoplay (`mods.js`):** autoplays completed replies on the focused thread and when switching to a thread with a green **Done** indicator, adds a composer speaker toggle button, and binds `⌘ E` (play/stop brief), `⌘ ⇧ E` / `Shift+click` (read full verbatim), and `⌘ ;` (toggle autoplay).
-- **Natural spoken phrasing:** uses local Ollama (`127.0.0.1:11434`, `qwen2.5:3b`) to rewrite replies into natural conversational English before TTS, with an instant rule-based fallback if Ollama isn't running. Recommended T3 voice: **Pocket TTS English (Alba)** at **1.0×** speed.
+- **Natural spoken phrasing:** uses local Ollama (`127.0.0.1:11434`, `qwen2.5:7b`) to rewrite replies into a short high-level English overview before TTS, with an instant rule-based fallback if Ollama isn't running. Recommended T3 voice: **Pocket TTS English (Alba/Paul)** at **1.0×** speed.
 
 ## Screenshots
 
