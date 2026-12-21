@@ -17,10 +17,27 @@ Backup of this Mac's global dev environment settings: Ghostty, Herdr, tmux, Herm
 - `home/Library/Preferences/eu.exelban.Stats.plist` - Stats (exelban/stats) menu bar monitor preferences
 - `home/Library/Preferences/com.sessionwatcher.app.plist` - SessionWatcher menu bar AI usage monitor preferences (license and machine state removed)
 - `home/bin/src/copyshotimage.m` - screenshot-to-clipboard helper (see Screenshots below)
+- `home/.t3/personal/` - T3 Code (Nightly) personal frontend overlay (`mods.js` + `sync-frontend.py`, see [T3 Code Personal Mods](#t3-code-personal-mods) below)
 - `home/.tmux.conf` - tmux config
 - `home/.zshrc` - zsh, oh-my-zsh, Powerlevel10k, and autocomplete setup
+- `scripts/install-t3-personal.sh` - installs the T3 Code personal frontend overlay, auto-sync LaunchAgent, and local Ollama spoken rewriter
 - `scripts/fastmail-latency-test.py` - diagnostic that times Fastmail push vs polling against server receipt time (needs a read-only API token; none stored in the repo)
 - `projects/` - reusable, named project profiles for agent guidance and workflows
+
+## T3 Code Personal Mods
+
+Personal UI & voice enhancements for **T3 Code (Nightly)** without forking the repo or modifying `/Applications/T3 Code (Nightly).app`.
+
+```sh
+./scripts/install-t3-personal.sh
+```
+
+Then activate once in T3 Code via **View → Use Custom Frontend…** → `~/.t3/personal/frontend` (revert anytime with **View → Restore Bundled Frontend**).
+
+What it includes:
+- **Auto-sync on Nightly updates:** `sync-frontend.py` + `com.cris.t3-personal-frontend-sync` LaunchAgent extract Nightly's bundled UI from `app.asar` into `~/.t3/personal/frontend/` and inject `mods.js` automatically whenever Nightly updates or `mods.js` is edited.
+- **Voice & autoplay (`mods.js`):** autoplays completed replies on the focused thread and when switching to a thread with a green **Done** indicator, adds a composer speaker toggle button, and binds `⌘ E` (play/stop brief), `⌘ ⇧ E` / `Shift+click` (read full verbatim), and `⌘ ;` (toggle autoplay).
+- **Natural spoken phrasing:** uses local Ollama (`127.0.0.1:11434`, `qwen2.5:3b`) to rewrite replies into natural conversational English before TTS, with an instant rule-based fallback if Ollama isn't running. Recommended T3 voice: **Pocket TTS English (Alba)** at **1.0×** speed.
 
 ## Screenshots
 
