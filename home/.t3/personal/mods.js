@@ -24,34 +24,14 @@
 
   // Smart speech tuning
   const SMART_SPEECH_ENABLED = true;
-  const OLLAMA_ENABLED = true;
-  const OLLAMA_URL = "http://127.0.0.1:11434/api/generate";
-  const OLLAMA_MODEL = "qwen2.5:7b";
-  const OLLAMA_TIMEOUT_MS = 9000; // Covers cold model load; warm calls finish in ~0.7-1.2s
-  const OLLAMA_MIN_CHARS = 120; // Ultra-short plain replies speak directly with 0ms delay
-  const SMART_SHORT_THRESHOLD = 320; // Fallback filter threshold if Ollama is unavailable
-  const SMART_OPENING_LIMIT = 280;
-  const SMART_TOTAL_LIMIT = 440;
-
-  const SPOKEN_REWRITE_SYSTEM = `Summarize this coding agent's message into a very brief, natural spoken English status update for a busy developer.
-
-Strict rules:
-- Maximum 2 short sentences (3 ONLY if there is an important caveat, suggestion, or action needed from the user).
-- State ONLY: (1) the high-level goal/outcome of what was done, (2) whether checks/push succeeded or failed, and (3) any suggestion or action that needs the user's attention.
-- DO NOT list sub-items, bullet points, individual UI labels (like eyebrow, intro, card body, placeholder, headings), quotes, before/after text, translations, file names, line numbers, or technical details. Summarize the whole change at one level higher.
-- Strictly English only—never quote, pronounce, or translate non-English text.
-- If nothing needs the user's attention, do NOT say "ready for review", "let me know", or ask a question.
-- Never start with "Sure", "Okay", "Alright", or "Here's". Output ONLY the spoken sentences.
-
-Example 1 input:
-Updated /signup and /login copy in ro and en to stay generic across all clinic types: Eyebrow "X" / "Y" (replaced "Z"), Intro "...", Card body "...", Placeholder "...", Step 3 heading "...". All app tests (61/61), lint, and typecheck passed; pushed to PR #17.
-Example 1 output:
-I updated the signup and login copy so it stays generic across all clinic types. All 61 tests, lint, and typecheck passed, and the changes are pushed to PR 17.
-
-Example 2 input:
-Migrated the Stripe webhook handler and updated 4 unit tests. All 38 tests pass. I recommend rotating the staging webhook secret before merging. Ready for you to approve merging PR #42?
-Example 2 output:
-I migrated the Stripe webhook handler and all 38 tests pass. I recommend rotating the staging webhook secret before merging, and PR 42 is ready for your approval.`;
+  const REWRITER_ENABLED = true;
+  const REWRITER_URL = "http://127.0.0.1:11435/rewrite";
+  const REWRITER_WARM_URL = "http://127.0.0.1:11435/warm";
+  const REWRITER_TIMEOUT_MS = 10000;
+  const REWRITER_MIN_CHARS = 120; // Ultra-short plain replies speak directly with 0ms delay
+  const SMART_SHORT_THRESHOLD = 320; // Fallback filter threshold if rewriter service is unavailable
+  const SMART_OPENING_LIMIT = 240;
+  const SMART_TOTAL_LIMIT = 360;
 
   const rewriteCache = new Map();
   let bypassSmartSpeechUntil = 0;
@@ -146,7 +126,7 @@ I migrated the Stripe webhook handler and all 38 tests pass. I recommend rotatin
   }
 
   function isBulletLine(line) {
-    return /^(?:[-•*–—]|\d+[.)])\s+/.test(line);
+    return /^(?:[-•*–—]|\d+[.)])\s+/.test(line) || /^[A-Z][A-Za-z0-9 ]{1,24}:\s/.test(line);
   }
 
   function isNoisyFragment(s) {
@@ -222,89 +202,45 @@ I migrated the Stripe webhook handler and all 38 tests pass. I recommend rotatin
 
   function needsSpokenRewrite(raw) {
     const t = raw.trim();
-    if (t.length > OLLAMA_MIN_CHARS) return true;
-    // Also rewrite short replies if they contain awkward technical punctuation/paths/symbols
+    if (t.length > REWRITER_MIN_CHARS) return true;
     return /https?:\/\/|\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+|[⌘⌥⇧→—]|^\s*[-•*]\s/m.test(t);
   }
 
-  async function rewriteWithOllama(origFetch, raw) {
-    if (!OLLAMA_ENABLED) return null;
+  async function rewriteWithLocalService(origFetch, raw) {
+    if (!REWRITER_ENABLED) return null;
     if (/^This is T3 Code\./i.test(raw.trim())) return null;
     if (!needsSpokenRewrite(raw)) return null;
 
-    const cleanedInput = cleanForSpeech(raw);
-    if (!cleanedInput) return null;
-
-    const cached = rewriteCache.get(cleanedInput);
+    const cached = rewriteCache.get(raw);
     if (cached) return cached;
 
-    // Cap extreme messages so prompt prefill stays instant (<100ms on M1 Max)
-    const bounded =
-      cleanedInput.length > 4200
-        ? `${cleanedInput.slice(0, 3200)}\n...\n${cleanedInput.slice(-900)}`
-        : cleanedInput;
-
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), OLLAMA_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), REWRITER_TIMEOUT_MS);
     const t0 = performance.now();
     try {
-      // Use text/plain so Chromium sends a CORS simple POST with zero OPTIONS preflight
-      const resp = await origFetch(OLLAMA_URL, {
+      const resp = await origFetch(REWRITER_URL, {
         method: "POST",
         headers: { "Content-Type": "text/plain" },
         signal: controller.signal,
-        body: JSON.stringify({
-          model: OLLAMA_MODEL,
-          system: SPOKEN_REWRITE_SYSTEM,
-          prompt: bounded,
-          stream: false,
-          keep_alive: "30m",
-          options: {
-            temperature: 0.15,
-            num_ctx: 4096,
-            num_predict: 95,
-          },
-        }),
+        body: JSON.stringify({ text: raw }),
       });
       if (!resp.ok) return null;
       const data = await resp.json();
-      let spoken = typeof data?.response === "string" ? data.response.trim() : "";
-      // Strip accidental filler lead-ins, surrounding quotes, or markdown emphasis
-      spoken = spoken
-        .replace(/^["“']+|["”']+$/g, "")
-        .replace(/^(?:Sure|Okay|Alright|Here'?s[^:]*:)[,!\s]+/i, "")
-        .replace(/\*\*([^*]+)\*\*/g, "$1")
-        .replace(/`([^`]+)`/g, "$1")
-        .replace(/\s+/g, " ")
-        .trim();
-      // Drop hallucinated generic closing filler if the original reply asked nothing
-      if (!raw.includes("?")) {
-        spoken = spoken
-          .replace(
-            /\s+(?:Is there anything else|Anything else|Let me know if you need anything|Ready for (?:your )?review)[^.?!]*[.?!]?\s*$/i,
-            "",
-          )
-          .trim();
-      }
-      // If generation hit token cap mid-sentence, trim cleanly back to the last full sentence
-      if (spoken && !/[.!?…]$/.test(spoken)) {
-        const lastEnd = Math.max(spoken.lastIndexOf("."), spoken.lastIndexOf("!"), spoken.lastIndexOf("?"));
-        if (lastEnd > 40) spoken = spoken.slice(0, lastEnd + 1).trim();
-      }
+      const spoken = typeof data?.spoken === "string" ? data.spoken.trim() : "";
       if (!spoken || spoken.length < 10) return null;
 
       if (rewriteCache.size >= 30) {
         const oldestKey = rewriteCache.keys().next().value;
         rewriteCache.delete(oldestKey);
       }
-      rewriteCache.set(cleanedInput, spoken);
+      rewriteCache.set(raw, spoken);
       const ms = Math.round(performance.now() - t0);
       console.info(
-        `[t3-personal-mods] Spoken rewrite (${OLLAMA_MODEL}, ${ms}ms): ${raw.length} -> ${spoken.length} chars`,
+        `[t3-personal-mods] Rewritten (${data.model || "local"}, ${ms}ms): ${raw.length} -> ${spoken.length} chars`,
       );
       return spoken;
     } catch (err) {
-      console.warn("[t3-personal-mods] Ollama rewrite skipped, using instant filter:", err);
+      console.warn("[t3-personal-mods] Rewriter unavailable, using instant filter:", err);
       return null;
     } finally {
       clearTimeout(timer);
@@ -358,33 +294,40 @@ I migrated the Stripe webhook handler and all 38 tests pass. I recommend rotatin
                 payload.text.trim().length > 0
               ) {
                 const beforeLen = payload.text.length;
-                const aiSpoken = await rewriteWithOllama(origFetch, payload.text);
+                const aiSpoken = await rewriteWithLocalService(origFetch, payload.text);
                 const rewritten = aiSpoken || smartSpeechText(payload.text);
                 if (rewritten && rewritten !== payload.text) {
                   window.__t3LastSpoken = {
                     raw: payload.text,
                     spoken: rewritten,
-                    source: aiSpoken ? OLLAMA_MODEL : "instant-filter",
+                    source: aiSpoken ? "rewriter" : "instant-filter",
                     at: new Date().toISOString(),
                   };
                   payload.text = rewritten;
                   const newBody = JSON.stringify(payload);
                   console.info(
-                    `[t3-personal-mods] Speaking (${aiSpoken ? OLLAMA_MODEL : "fallback"}, ${beforeLen} -> ${rewritten.length} chars): ${rewritten}`,
+                    `[t3-personal-mods] Speaking (${aiSpoken ? "rewriter" : "fallback"}, ${beforeLen} -> ${rewritten.length} chars): ${rewritten}`,
                   );
 
-                  if (input instanceof Request && (!init || init.body == null)) {
-                    const headers = new Headers(input.headers);
-                    headers.delete("content-length");
-                    const nextReq = new Request(input, { body: newBody, headers });
-                    return origFetch(nextReq);
-                  } else {
-                    const headers = new Headers(
-                      init?.headers || (input instanceof Request ? input.headers : undefined),
-                    );
-                    headers.delete("content-length");
-                    return origFetch(input, { ...init, headers, body: newBody });
+                  const headers = new Headers(
+                    init?.headers || (input instanceof Request ? input.headers : undefined),
+                  );
+                  headers.delete("content-length");
+                  if (!headers.has("content-type")) {
+                    headers.set("content-type", "application/json");
                   }
+                  const nextInit = {
+                    ...(init || {}),
+                    method: "POST",
+                    headers,
+                    body: newBody,
+                  };
+                  if (input instanceof Request) {
+                    if (nextInit.signal === undefined) nextInit.signal = input.signal;
+                    if (nextInit.credentials === undefined) nextInit.credentials = input.credentials;
+                  }
+                  delete nextInit.duplex;
+                  return origFetch(url, nextInit);
                 }
               }
             }
@@ -401,18 +344,9 @@ I migrated the Stripe webhook handler and all 38 tests pass. I recommend rotatin
   // Install immediately (runs before T3's main module)
   installSpeechFetchInterceptor();
 
-  // Silently pre-warm Ollama in the background so the first reply rewrites in <1s
-  if (OLLAMA_ENABLED && typeof window.fetch === "function") {
-    fetch(OLLAMA_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain" },
-      body: JSON.stringify({
-        model: OLLAMA_MODEL,
-        prompt: "",
-        keep_alive: "30m",
-        options: { num_ctx: 4096 },
-      }),
-    }).catch(() => {});
+  // Silently pre-warm local rewriter on startup so the first reply is instant
+  if (REWRITER_ENABLED && typeof window.fetch === "function") {
+    fetch(REWRITER_WARM_URL, { method: "POST" }).catch(() => {});
   }
 
   // --- Helpers ---

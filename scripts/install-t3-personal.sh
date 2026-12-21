@@ -20,11 +20,15 @@ OLLAMA_LABEL="com.cris.t3-ollama"
 OLLAMA_PLIST="$LAUNCH_AGENTS/$OLLAMA_LABEL.plist"
 OLLAMA_MODEL="qwen2.5:7b"
 
+REWRITER_LABEL="com.cris.t3-speech-rewriter"
+REWRITER_PLIST="$LAUNCH_AGENTS/$REWRITER_LABEL.plist"
+
 mkdir -p "$DEST_DIR" "$LAUNCH_AGENTS"
 
 ln -sfn "$SRC_DIR/mods.js" "$DEST_DIR/mods.js"
 ln -sfn "$SRC_DIR/sync-frontend.py" "$DEST_DIR/sync-frontend.py"
-chmod +x "$SRC_DIR/sync-frontend.py"
+ln -sfn "$SRC_DIR/speech-rewriter.py" "$DEST_DIR/speech-rewriter.py"
+chmod +x "$SRC_DIR/sync-frontend.py" "$SRC_DIR/speech-rewriter.py"
 
 cat > "$SYNC_PLIST" <<PLIST_EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -127,6 +131,32 @@ PLIST_EOF
   if ! "$OLLAMA_BIN" list 2>/dev/null | grep -q "^$OLLAMA_MODEL"; then
     "$OLLAMA_BIN" pull "$OLLAMA_MODEL"
   fi
+
+  cat > "$REWRITER_PLIST" <<PLIST_EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>$REWRITER_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>$DEST_DIR/speech-rewriter.py</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>$DEST_DIR/rewriter.log</string>
+  <key>StandardErrorPath</key>
+  <string>$DEST_DIR/rewriter.log</string>
+</dict>
+</plist>
+PLIST_EOF
+
+  reload_agent "$REWRITER_LABEL" "$REWRITER_PLIST"
 else
   echo "Note: ollama not found. Install with 'brew install ollama' and re-run for AI spoken rewrites (instant fallback filter still works)."
 fi
@@ -138,4 +168,5 @@ echo "Recommended voice in Settings -> Voice -> Read aloud: Pocket TTS English (
 echo "Uninstall:"
 echo "  launchctl bootout gui/\$(id -u)/$SYNC_LABEL 2>/dev/null || true"
 echo "  launchctl bootout gui/\$(id -u)/$OLLAMA_LABEL 2>/dev/null || true"
-echo "  rm -f \"$SYNC_PLIST\" \"$OLLAMA_PLIST\""
+echo "  launchctl bootout gui/\$(id -u)/$REWRITER_LABEL 2>/dev/null || true"
+echo "  rm -f \"$SYNC_PLIST\" \"$OLLAMA_PLIST\" \"$REWRITER_PLIST\""
