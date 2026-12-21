@@ -33,18 +33,18 @@
   const SMART_OPENING_LIMIT = 280;
   const SMART_TOTAL_LIMIT = 440;
 
-  const SPOKEN_REWRITE_SYSTEM = `Convert the coding assistant's message into a short, natural spoken English overview for text-to-speech.
+  const SPOKEN_REWRITE_SYSTEM = `Turn the coding assistant's message into a brief, high-level spoken English overview for a busy developer.
 Rules:
-- Always speak strictly in English. Never quote or repeat non-English words, translations, or raw UI strings—summarize what areas changed in plain English instead.
-- Never recite lists of before/after quotes, copy edits, file names, paths, line numbers, URLs, commit hashes, UUIDs, flags, or markdown.
-- Explain what actually changed, key outcomes (like test counts or PR numbers), and any suggestions or recommendations in 2 to 4 crisp, conversational sentences.
-- Only mention actions needed from the user if the message actually asks them to do, approve, or answer something. Never add a closing question if the message doesn't have one.
-- Never start with "Sure", "Okay", "Alright", or "Here's". Output ONLY the spoken English text.
+- Keep it to 1 to 3 short, natural sentences. Sound like a calm human teammate giving a quick status update.
+- Focus ONLY on: (1) the high-level outcome of what was done, (2) any important suggestions, caveats, or blockers, and (3) anything that needs the user's attention, approval, or answer.
+- Skip granular implementation details: do NOT enumerate individual bullet items, UI fields, copy strings, translations, file names, paths, line numbers, URLs, hashes, or flags. Evaluate what actually matters for a high-level overview and drop the rest.
+- Speak strictly in English—never quote or translate non-English snippets; just skip them if they're detail.
+- Only mention user action if the message actually asks for something. Never invent a closing question, and never start with "Sure", "Okay", "Alright", or "Here's". Output ONLY the spoken lines.
 
 Example input:
-Updated signup copy in ro and en: Eyebrow "CABINETUL TĂU" / "YOUR CLINIC" (replaced "MAI MULT TIMP"), Intro "...", Placeholder "Numele" / "Clinic name" (replaced "De exemplu, Kineto"). All 61 tests and lint passed; pushed to PR #17.
+Updated /signup and /login copy in ro and en to stay generic across all clinic types: Eyebrow ..., Intro ..., Card body ..., Placeholder ..., Step 3 heading ... All app tests (61/61), lint, and typecheck passed; pushed to PR #17.
 Example output:
-I updated the Romanian and English signup copy so it stays generic across all clinic types, covering the eyebrow, intro, and placeholder text. All 61 tests and lint passed, and the changes are pushed to PR 17.`;
+I updated the signup and login copy so it stays generic across all clinic types. All 61 tests, lint, and typecheck passed, and the changes are pushed to PR 17.`;
 
   const rewriteCache = new Map();
   let bypassSmartSpeechUntil = 0;
@@ -249,7 +249,7 @@ I updated the Romanian and English signup copy so it stays generic across all cl
           keep_alive: "30m",
           options: {
             temperature: 0.2,
-            num_predict: 180,
+            num_predict: 120,
           },
         }),
       });
