@@ -1,2 +1,3 @@
 .DS_Store
 home/.config/tmux/
+__pycache__/

@@ -825,3 +825,355 @@
     startObserver();
   }
 })();
+
+// --- Reviewer section (thread info panel, under Lineage) ---
+// Per-thread choice of the second-agent reviewer. Saved by the local service to
+// ~/.t3/personal/reviewers.json; agents read it with `reviewer-for`.
+// Fails quietly: if T3's panel changes and no anchor is found, nothing is drawn
+// and agents keep using Auto.
+(() => {
+  if (window.__t3PersonalReviewerLoaded) return;
+  window.__t3PersonalReviewerLoaded = true;
+
+  const SERVICE = "http://127.0.0.1:11435";
+  const SECTION_ATTR = "data-t3-personal-reviewer";
+  const OPTIONS = [
+    { value: "auto", label: "Auto", hint: "headroom pick" },
+    { value: "claude-opus-5-5", label: "Claude Opus 5.5" },
+    { value: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
+    { value: "gemini-4-neon", label: "Gemini 4 Neon" },
+    { value: "gpt-6.1-sol", label: "Codex gpt-6.1-sol" },
+    { value: "off", label: "Off", hint: "no review" },
+  ];
+  const MAX_ERRORS = 8;
+  // Copies of T3's own row classes (Dec 2026), used when no row is there to borrow from
+  const ROW_CLASS =
+    "relative inline-flex shrink-0 cursor-pointer items-center whitespace-nowrap border outline-none h-8 min-w-0 " +
+    "rounded-lg border-transparent gap-2.5 px-2.5 text-left text-[13px] font-medium text-foreground/80 w-full " +
+    "justify-start bg-transparent shadow-none hover:!bg-black/[0.035] dark:hover:!bg-white/[0.08]";
+  const LABEL_CLASS = "[text-box:trim-both_cap_alphabetic] overflow-x-clip overflow-y-visible min-w-0 flex-1 truncate";
+  const HINT_CLASS = "shrink-0 text-xs font-normal tabular-nums text-muted-foreground";
+  const ICON_CLASS = "size-4 shrink-0 text-muted-foreground";
+
+  function iconClass(tIcon) {
+    const cls = tIcon && tIcon.getAttribute("class");
+    return cls ? cls.split(/\s+/).filter((c) => c && !c.startsWith("lucide")).join(" ") : ICON_CLASS;
+  }
+
+  const stateByThread = new Map(); // threadId -> { choice, source, own, status }
+  let errors = 0;
+  let stopped = false;
+  let lastProbeKey = "";
+  let scheduled = false;
+  let activeThreadId = null;
+  let probeRetryAt = 0;
+
+  function fail(err) {
+    errors += 1;
+    if (errors === 1 || errors === MAX_ERRORS) console.warn("[t3-personal-mods] Reviewer section:", err);
+    if (errors >= MAX_ERRORS) stop();
+  }
+
+  function stop() {
+    stopped = true;
+    try {
+      observer.disconnect();
+      document.querySelectorAll(`[${SECTION_ATTR}]`).forEach((el) => el.remove());
+    } catch {}
+  }
+
+  function currentThreadId() {
+    // Desktop uses hash routes (t3code://app/#/<env>/<thread>); web uses the path
+    const route = location.hash.startsWith("#/") ? location.hash.slice(1).split("?")[0] : location.pathname;
+    const segs = route.split("/").filter(Boolean);
+    if (segs[0] === "threads") segs.shift();
+    if (segs.length < 2) return null;
+    let id;
+    try {
+      id = decodeURIComponent(segs[1]);
+    } catch {
+      return null;
+    }
+    return /^(mcp:|thread:|[0-9a-f]{8}-[0-9a-f]{4}-)[A-Za-z0-9:._%-]*$/.test(id) && id.length < 400 ? id : null;
+  }
+
+  function sectionOf(el) {
+    return el ? el.closest("section") : null;
+  }
+
+  // Where to draw: right after Lineage; else before the usage row; else before Context.
+  function findAnchor() {
+    const lineage =
+      document.querySelector("section[data-thread-relationships-panel]") ||
+      sectionOf(document.getElementById("thread-details-lineage-heading"));
+    if (lineage && lineage.parentElement && lineage.getClientRects().length > 0) {
+      return { parent: lineage.parentElement, after: lineage, template: lineage, kind: "lineage" };
+    }
+    for (const id of ["thread-details-usage-heading", "thread-details-context-heading"]) {
+      const sec = sectionOf(document.getElementById(id));
+      if (sec && sec.parentElement) return { parent: sec.parentElement, before: sec, template: sec, kind: id };
+    }
+    return null;
+  }
+
+  function svg(paths) {
+    const ns = "http://www.w3.org/2000/svg";
+    const el = document.createElementNS(ns, "svg");
+    for (const [k, v] of Object.entries({
+      viewBox: "0 0 24 24", width: "14", height: "14", fill: "none", stroke: "currentColor",
+      "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true",
+    })) el.setAttribute(k, v);
+    el.style.flexShrink = "0";
+    for (const d of paths) {
+      const p = document.createElementNS(ns, d.startsWith("circle:") ? "circle" : "path");
+      if (d.startsWith("circle:")) {
+        const [cx, cy, r] = d.slice(7).split(",");
+        p.setAttribute("cx", cx); p.setAttribute("cy", cy); p.setAttribute("r", r);
+      } else p.setAttribute("d", d);
+      el.appendChild(p);
+    }
+    return el;
+  }
+
+  function buildSection(template) {
+    const section = document.createElement("section");
+    section.setAttribute(SECTION_ATTR, "");
+    section.setAttribute("aria-labelledby", "t3-personal-reviewer-heading");
+    // Borrow T3's own section/heading classes so spacing and borders match its theme
+    section.className = template.className || "";
+    const tHead = template.querySelector(":scope > div:first-child");
+    const tH3 = template.querySelector(":scope > div:first-child > h3");
+
+    const head = document.createElement("div");
+    head.className = (tHead && tHead.className.replace(/\bhidden\b/g, "")) || "";
+    if (!tHead) Object.assign(head.style, { display: "flex", alignItems: "center", minHeight: "32px", padding: "0 10px" });
+    const h3 = document.createElement("h3");
+    h3.id = "t3-personal-reviewer-heading";
+    h3.textContent = "Reviewer";
+    h3.className = (tH3 && tH3.className) || "";
+    if (!tH3) Object.assign(h3.style, { fontSize: "11px", fontWeight: "500", color: "var(--muted-foreground)" });
+    head.appendChild(h3);
+
+    const body = document.createElement("div");
+    // Borrow the "Previous agents" row look; fall back to today's T3 classes
+    const tRow = template.querySelector(":scope > div:last-child > button");
+    const tIcon = tRow && tRow.querySelector(":scope > svg");
+    const tLabel = tRow && tRow.querySelector(":scope > span");
+    const tHint = tRow && tRow.querySelector(":scope > span + span");
+    const row = document.createElement("label");
+    row.setAttribute("data-reviewer-row", "");
+    row.className = (tRow && tRow.className) || ROW_CLASS;
+    Object.assign(row.style, { position: "relative", display: "flex", alignItems: "center", width: "100%" });
+    const icon = svg([
+      "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0",
+      "circle:12,12,3",
+    ]);
+    icon.setAttribute("class", iconClass(tIcon));
+    const label = document.createElement("span");
+    label.setAttribute("data-reviewer-label", "");
+    label.className = (tLabel && tLabel.className) || LABEL_CLASS;
+    const hint = document.createElement("span");
+    hint.setAttribute("data-reviewer-hint", "");
+    hint.className = (tHint && tHint.className) || HINT_CLASS;
+    const chevron = svg(["m7 15 5 5 5-5", "m7 9 5-5 5 5"]);
+    chevron.setAttribute("class", iconClass(tIcon));
+
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", "Reviewer for this thread");
+    Object.assign(select.style, {
+      position: "absolute", inset: "0", width: "100%", height: "100%", opacity: "0", cursor: "pointer",
+      fontSize: "13px", appearance: "none", border: "0", margin: "0",
+    });
+    for (const opt of OPTIONS) {
+      const o = document.createElement("option");
+      o.value = opt.value;
+      o.textContent = opt.hint ? `${opt.label} (${opt.hint})` : opt.label;
+      select.appendChild(o);
+    }
+    select.addEventListener("change", () => onPick(select.value));
+    select.addEventListener("focus", () => (row.style.boxShadow = "inset 0 0 0 2px var(--ring)"));
+    select.addEventListener("blur", () => (row.style.boxShadow = ""));
+
+    row.append(icon, label, hint, chevron);
+    row.appendChild(select);
+    body.appendChild(row);
+    section.append(head, body);
+    return section;
+  }
+
+  function render(section, threadId) {
+    const st = stateByThread.get(threadId);
+    const label = section.querySelector("[data-reviewer-label]");
+    const hint = section.querySelector("[data-reviewer-hint]");
+    const select = section.querySelector("select");
+    if (!label || !hint || !select) return;
+    let text, sub, value, disabled = false;
+    if (!st || st.status === "loading") {
+      text = "…"; sub = ""; value = "auto"; disabled = true;
+    } else if (st.status === "offline") {
+      text = "Unavailable"; sub = "service off"; value = "auto"; disabled = true;
+    } else {
+      const opt = OPTIONS.find((o) => o.value === st.choice) || OPTIONS[0];
+      text = opt.label;
+      sub = st.saving ? "saving…" : st.source === "parent" ? "from parent" : opt.hint || "";
+      value = st.own || (st.source === "parent" ? "" : st.choice);
+      disabled = !!st.saving; // one save at a time, so an older reply can't win
+    }
+    if (label.textContent !== text) label.textContent = text;
+    if (hint.textContent !== sub) hint.textContent = sub;
+    if (select.disabled !== disabled) select.disabled = disabled;
+    if (value && select.value !== value) select.value = value;
+    if (!value && select.selectedIndex !== -1) select.selectedIndex = -1;
+    section.dataset.thread = threadId;
+  }
+
+  const loadSeq = new Map(); // threadId -> latest request number; older replies are dropped
+
+  function okState(data) {
+    return { status: "ok", choice: data.choice, source: data.source, own: data.own };
+  }
+
+  // Fetch the saved choice. Keeps showing the cached value while refreshing,
+  // so revisiting a child after changing its parent shows the new inherited value.
+  async function loadState(threadId) {
+    const cur = stateByThread.get(threadId);
+    if (cur?.saving) return;
+    const seq = (loadSeq.get(threadId) || 0) + 1;
+    loadSeq.set(threadId, seq);
+    if (!cur || cur.status !== "ok") stateByThread.set(threadId, { status: "loading" });
+    let next;
+    try {
+      const resp = await fetch(`${SERVICE}/reviewer?thread=${encodeURIComponent(threadId)}`, { cache: "no-store" });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      next = okState(await resp.json());
+    } catch {
+      next = { status: "offline" };
+    }
+    if (loadSeq.get(threadId) !== seq || stateByThread.get(threadId)?.saving) return;
+    stateByThread.set(threadId, next);
+    if (next.status === "offline") {
+      setTimeout(() => {
+        if (stateByThread.get(threadId)?.status === "offline") stateByThread.delete(threadId);
+      }, 30000);
+    }
+    schedule();
+  }
+
+  async function onPick(choice) {
+    const threadId = currentThreadId();
+    const prev = stateByThread.get(threadId);
+    if (!threadId || prev?.saving || !OPTIONS.some((o) => o.value === choice)) return;
+    loadSeq.set(threadId, (loadSeq.get(threadId) || 0) + 1); // drop any load in flight
+    stateByThread.set(threadId, { status: "ok", choice, source: "thread", own: choice, saving: true });
+    schedule();
+    try {
+      const resp = await fetch(`${SERVICE}/reviewer`, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({ thread: threadId, choice }),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      stateByThread.set(threadId, okState(await resp.json()));
+      // Children viewed earlier may inherit this; they refresh when opened
+      for (const [id, st] of stateByThread) if (id !== threadId && st.source === "parent") stateByThread.delete(id);
+    } catch (err) {
+      stateByThread.set(threadId, prev && prev.status === "ok" ? { ...prev, saving: false } : { status: "offline" });
+      try {
+        const toast = document.getElementById("t3-personal-mods-toast");
+        if (toast) {
+          toast.textContent = "Couldn't save reviewer";
+          toast.style.opacity = "1";
+          setTimeout(() => (toast.style.opacity = "0"), 1800);
+        }
+      } catch {}
+      console.warn("[t3-personal-mods] Reviewer save failed:", err);
+    }
+    schedule();
+  }
+
+  function probe(found, anchor, threadId) {
+    const key = `${found}|${anchor?.kind || ""}|${threadId}`;
+    if (key === lastProbeKey || Date.now() < probeRetryAt) return;
+    lastProbeKey = key;
+    try {
+      fetch(`${SERVICE}/reviewer/probe`, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({
+          found, anchor: anchor?.kind || null, threadId, errors, at: new Date().toISOString(),
+        }),
+      })
+        .then((r) => {
+          if (!r.ok) throw new Error(String(r.status));
+        })
+        .catch(() => {
+          // Service down: report again on a later change, at most every 30 s
+          if (lastProbeKey === key) lastProbeKey = "";
+          probeRetryAt = Date.now() + 30000;
+        });
+    } catch {}
+  }
+
+  function ensure() {
+    scheduled = false;
+    if (stopped) return;
+    try {
+      const threadId = currentThreadId();
+      const anchor = threadId ? findAnchor() : null;
+      let section = document.querySelector(`[${SECTION_ATTR}]`);
+      if (!threadId || !anchor) {
+        if (section) section.remove();
+        activeThreadId = null; // re-check the choice next time the panel shows
+        probe(false, null, threadId);
+        return;
+      }
+      const placed = section && section.parentElement === anchor.parent &&
+        (anchor.after ? section.previousElementSibling === anchor.after : section.nextElementSibling === anchor.before);
+      if (!placed) {
+        if (section) section.remove();
+        section = buildSection(anchor.template);
+        if (anchor.after) anchor.after.after(section);
+        else anchor.parent.insertBefore(section, anchor.before);
+      }
+      if (threadId !== activeThreadId || !stateByThread.has(threadId)) {
+        activeThreadId = threadId;
+        loadState(threadId);
+      }
+      render(section, threadId);
+      probe(true, anchor, threadId);
+    } catch (err) {
+      fail(err);
+    }
+  }
+
+  function schedule() {
+    if (scheduled || stopped) return;
+    scheduled = true;
+    setTimeout(ensure, 120);
+  }
+
+  const observer = new MutationObserver((mutations) => {
+    // Ignore mutations inside our own section to avoid feedback loops
+    for (const m of mutations) {
+      const t = m.target;
+      if (!(t instanceof Element) || !t.closest(`[${SECTION_ATTR}]`)) {
+        schedule();
+        return;
+      }
+    }
+  });
+
+  function start() {
+    try {
+      observer.observe(document.body, { childList: true, subtree: true });
+      window.addEventListener("popstate", schedule);
+      window.addEventListener("hashchange", schedule);
+      schedule();
+    } catch (err) {
+      fail(err);
+    }
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
+  else start();
+})();

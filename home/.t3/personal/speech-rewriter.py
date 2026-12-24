@@ -18,6 +18,15 @@ import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+try:  # Reviewer setting store; the rewriter keeps working if this is missing
+    import t3_reviewers
+except Exception as _exc:  # pragma: no cover
+    t3_reviewers = None
+    print(f"[rewriter] Reviewer store unavailable: {_exc}", file=sys.stderr, flush=True)
+
+PROBE_PATH = pathlib.Path.home() / ".t3" / "personal" / "reviewer-probe.json"
 
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("T3_REWRITER_PORT", "11435"))
@@ -212,13 +221,90 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def _origin_ok(self) -> bool:
+        # Writes only from T3 itself (the desktop app sends no Origin; t3code://app or the
+        # loopback web UI) or local tools. Websites, and sandboxed frames ("null"), are refused.
+        if "Origin" not in self.headers:
+            return True
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin.startswith("t3code://"):
+            return True
+        return bool(re.match(r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$", origin))
+
+    def _read_json_body(self, limit: int = 65536) -> dict:
+        length = int(self.headers.get("Content-Length", "0"))
+        if length <= 0 or length > limit:
+            raise ValueError("bad body length")
+        payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError("body must be an object")
+        return payload
+
+    def _reviewer_get(self) -> None:
+        if t3_reviewers is None:
+            self._send_json(503, {"error": "reviewer store unavailable"})
+            return
+        thread = (parse_qs(urlsplit(self.path).query).get("thread") or [""])[0]
+        if not t3_reviewers.valid_thread_id(thread):
+            self._send_json(400, {"error": "bad thread"})
+            return
+        result = t3_reviewers.resolve(thread, check_panel=False)
+        result["own"] = t3_reviewers.own_choice(thread)
+        self._send_json(200, result)
+
+    def _reviewer_post(self) -> None:
+        if t3_reviewers is None:
+            self._send_json(503, {"error": "reviewer store unavailable"})
+            return
+        if not self._origin_ok():
+            self._send_json(403, {"error": "origin not allowed"})
+            return
+        try:
+            payload = self._read_json_body(4096)
+            thread, choice = payload.get("thread"), payload.get("choice")
+            t3_reviewers.save(thread, choice)
+        except Exception as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        print(f"[reviewer] {thread} -> {choice}", flush=True)
+        result = t3_reviewers.resolve(thread, check_panel=False)
+        result["own"] = t3_reviewers.own_choice(thread)
+        self._send_json(200, result)
+
+    def _reviewer_probe(self) -> None:
+        if not self._origin_ok():
+            self._send_json(403, {"error": "origin not allowed"})
+            return
+        try:
+            payload = self._read_json_body(65536)
+            payload["receivedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            payload["origin"] = self.headers.get("Origin")
+            tmp = PROBE_PATH.with_suffix(".tmp")
+            tmp.write_text(json.dumps(payload, indent=2), "utf-8")
+            os.replace(tmp, PROBE_PATH)
+            if payload.get("found") is True and t3_reviewers is not None:
+                t3_reviewers.mark_panel_seen()
+        except Exception as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        self._send_json(200, {"ok": True})
+
     def do_GET(self) -> None:
         if self.path == "/health":
-            self._send_json(200, {"ok": True, "model": OLLAMA_MODEL})
+            self._send_json(200, {"ok": True, "model": OLLAMA_MODEL, "reviewer": t3_reviewers is not None})
+            return
+        if urlsplit(self.path).path == "/reviewer":
+            self._reviewer_get()
             return
         self._send_json(404, {"error": "not found"})
 
     def do_POST(self) -> None:
+        if self.path == "/reviewer":
+            self._reviewer_post()
+            return
+        if self.path == "/reviewer/probe":
+            self._reviewer_probe()
+            return
         if self.path == "/warm":
             warm_ollama()
             self._send_json(200, {"ok": True})

@@ -5,6 +5,7 @@
 # - Symlinks home/.t3/personal/{mods.js,sync-frontend.py} into ~/.t3/personal/
 # - Installs a LaunchAgent that re-syncs Nightly's bundled UI + mods.js automatically
 #   whenever T3 Code (Nightly).app updates or mods.js is edited (never modifies the .app bundle)
+# - Links `reviewer-for` (per-thread Reviewer setting from the thread panel) into ~/.local/bin
 # - If Ollama is installed, configures a localhost-only LaunchAgent with T3 CORS and pulls qwen2.5:3b
 set -euo pipefail
 
@@ -28,7 +29,12 @@ mkdir -p "$DEST_DIR" "$LAUNCH_AGENTS"
 ln -sfn "$SRC_DIR/mods.js" "$DEST_DIR/mods.js"
 ln -sfn "$SRC_DIR/sync-frontend.py" "$DEST_DIR/sync-frontend.py"
 ln -sfn "$SRC_DIR/speech-rewriter.py" "$DEST_DIR/speech-rewriter.py"
-chmod +x "$SRC_DIR/sync-frontend.py" "$SRC_DIR/speech-rewriter.py"
+ln -sfn "$SRC_DIR/t3_reviewers.py" "$DEST_DIR/t3_reviewers.py"
+chmod +x "$SRC_DIR/sync-frontend.py" "$SRC_DIR/speech-rewriter.py" "$SRC_DIR/t3_reviewers.py"
+
+# `reviewer-for [threadId]`: per-thread reviewer choice for agents (auto / model id / off)
+mkdir -p "$HOME/.local/bin"
+ln -sfn "$SRC_DIR/t3_reviewers.py" "$HOME/.local/bin/reviewer-for"
 
 cat > "$SYNC_PLIST" <<PLIST_EOF
 <?xml version="1.0" encoding="UTF-8"?>
