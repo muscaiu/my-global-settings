@@ -26,12 +26,29 @@ Pick by what the task covers: one project goes in that project's group, even for
 | SEO | 94b8f1e1-e08e-4321-9716-a0b00226d9c3 | search, blue |
 | Updates | f46ef9b2-a45b-4c45-8d64-75420d9730fa | refresh-cw, orange |
 | Security | 40e4a111-183d-4c44-9dfa-e55a6a5b3091 | shield, red |
+| T3 Code | 3c8e1f52-7a4b-4d9e-b6a1-2f5d8c9e0a17 | audio-lines, indigo |
+| Marketing | 6d2a9c41-58e3-4b7f-a0c6-1e9b3f7d2c85 | megaphone, pink |
+| Dictation | 431b8ea0-3653-4450-9ca2-5dd3f5674509 | mic, lime |
+| Research | 43b72847-409e-4b2d-8d84-456dbe6f55ad | flask-conical, cyan |
 
 New project or new all-projects topic: use a new UUID, a short name and an unused color, then add its row here. The other machine keeps its own copy of this table, so mention the new row in your reply for HQ to copy over.
 
 ## Local changes line
 
 In a project repo, end your final reply of each turn with one line: `Local changes: none`, or what is left uncommitted or unpushed (files or count, branch, and why, e.g. "3 files on feat/x, not committed: waiting for your test"). Report only; it gives no permission to commit or push. Skip it in HQ and for answers that touched no repo.
+
+## Keep AI usage low (user decision, 23 Dec)
+
+Every step re-reads the whole session, so long runs cost far more than they look.
+- Search with `rg`. Read only the lines you need. Use `tail` on logs and test output. Never print lockfiles, whole data files or full pages.
+- If a job in a long-lived or scheduled thread grows into a build (a new feature or page, many files, more than about 20 steps), hand it to a fresh child task on Neon or Claude, whichever has more room per HowMuchLeft. Keep Codex for short, bounded jobs.
+
+## Check your work before saying "ready" (user decision, 24 Dec)
+
+Passing tests is not enough. The user found broken layouts in work reported as ready.
+- **Look at it:** anything the user will see on screen gets opened in a browser before you report it: the T3 browser in that thread, so the user can watch (the user asks for this here) or a headless Playwright screenshot. Check desktop and phone width: nothing cut off, squeezed or overlapping, text readable, the main steps click through. Look at the screenshots yourself. If you couldn't look, say so plainly.
+- **Child tasks too:** when a child task built it, its "ready" counts only after the look and the review are done.
+- **A second agent reviews:** every feature or multi-file change gets reviewed before the user hears it's ready, as a normal delegate the user can see under the thread's agents. Use `delegate_task` with a different provider from the one that wrote it (Claude, Neon, or Codex `gpt-6.1-sol`), chosen by HowMuchLeft headroom, at the lowest effort that fits. Give it the diff against the base branch, the screenshot paths and the user's request. Ask for bugs, broken layouts and anything that doesn't match the request. Fix what holds up, then tell the user in one line what the review found. Skip it for small fixes, copy edits and dependency updates.
 
 ## Standing permission to ship (granted by the user 19 Dec)
 
