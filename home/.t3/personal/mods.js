@@ -839,9 +839,10 @@
   const SECTION_ATTR = "data-t3-personal-reviewer";
   const OPTIONS = [
     { value: "auto", label: "Auto", hint: "headroom pick" },
-    { value: "claude-opus-5-5", label: "Claude Opus 5.5" },
-    { value: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
+    { value: "claude-opus-5-6", label: "Claude Opus 5.6" },
+    { value: "claude-sonnet-5-6", label: "Claude Sonnet 5.6" },
     { value: "gemini-4-neon", label: "Gemini 4 Neon" },
+    { value: "gpt-6.3-astra", label: "Codex gpt-6.3-astra" },
     { value: "gpt-6.1-sol", label: "Codex gpt-6.1-sol" },
     { value: "off", label: "Off", hint: "no review" },
   ];

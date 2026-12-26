@@ -7,7 +7,7 @@ Store: ~/.t3/personal/reviewers.json, written by the local service
 CLI (symlinked as ~/.local/bin/reviewer-for):
   reviewer-for [threadId] [--json]
     threadId defaults to $T3CODE_THREAD_ID. Prints one of:
-      auto | off | claude-opus-5-5 | claude-sonnet-5-5 | gemini-4-neon | gpt-6.1-sol
+      auto | off | claude-opus-5-6 | claude-sonnet-5-6 | gemini-4-neon | gpt-6.3-astra | gpt-6.1-sol
     A thread with no saved choice inherits its parent's (child tasks),
     walking up T3's lineage. Anything missing or unreadable -> auto, and so is
     every saved choice while the panel section isn't showing on the installed
@@ -37,9 +37,10 @@ STATE_DB = pathlib.Path(
 
 # choice -> (T3 provider instance, model) for delegate_task
 REVIEWERS: dict[str, tuple[str, str]] = {
-    "claude-opus-5-5": ("claudeAgent", "claude-opus-5-5"),
-    "claude-sonnet-5-5": ("claudeAgent", "claude-sonnet-5-5"),
+    "claude-opus-5-6": ("claudeAgent", "claude-opus-5-6"),
+    "claude-sonnet-5-6": ("claudeAgent", "claude-sonnet-5-6"),
     "gemini-4-neon": ("antigravity", "gemini-4-neon"),
+    "gpt-6.3-astra": ("codex", "gpt-6.3-astra"),
     "gpt-6.1-sol": ("codex", "gpt-6.1-sol"),
 }
 CHOICES = ("auto", *REVIEWERS.keys(), "off")
