@@ -9,7 +9,14 @@ import { promisify } from 'node:util';
 const home = homedir();
 const seo = join(home, '.t3/projects/seo');
 const run = promisify(execFile);
-const sites = ['Costility','HowMuchLeft','Memodesk','ClinicHub','ChirieOK','Zelot','Portfolio'];
+const sites = ['Costility','HowMuchLeft','Memodesk','ClinicHub','ChirieOK','Zelot','Portfolio','SpeakInstead'];
+// Old asset names still count: the app was SayItAll until 0.2.6.
+const releases = {
+  HowMuchLeft: {repo:'howmuchleft-releases', dmg:['HowMuchLeft.dmg']},
+  SpeakInstead: {repo:'dictation-releases', dmg:['SpeakInstead.dmg','SayItAll.dmg']},
+};
+// No sign-in and no payments yet, so a missing number here is not a failure.
+const notApplicable = {SpeakInstead:['accounts','stripe']};
 const day = 86400000;
 function iso(ms) { return new Date(ms).toISOString().slice(0,10); }
 
@@ -24,10 +31,11 @@ export function search(rows, site, end, days) {
   return {current:period(0), previous:period(days)};
 }
 
-async function downloads() {
+async function downloads(site) {
+  const {repo,dmg} = releases[site];
   const {stdout} = await run('gh', ['api','--paginate',
-    'repos/muscaiu/howmuchleft-releases/releases?per_page=100','--jq',
-    '.[] | select(.draft==false) | .assets[] | select(.name=="HowMuchLeft.dmg") | .download_count'],
+    `repos/muscaiu/${repo}/releases?per_page=100`,'--jq',
+    `.[] | select(.draft==false) | .assets[] | select(${dmg.map(n=>`.name=="${n}"`).join(' or ')}) | .download_count`],
     {timeout:20000});
   if (!stdout.trim()) throw Error();
   const counts=stdout.trim().split(/\s+/).map(Number);
@@ -74,7 +82,8 @@ async function main() {
         verifiedOnly:site==='Costility', new:account['new'+days], previousNew:account['prevNew'+days],
         lastAccessInWindow:account['active'+days], proLabel:account.proLabel, lifetimeLabel:account.lifetimeLabel};
     }
-    if (site==='HowMuchLeft') row.github=await safe(downloads);
+    if (releases[site]) row.github=await safe(()=>downloads(site));
+    if (notApplicable[site]) row.notApplicable=notApplicable[site];
     if (['Costility','HowMuchLeft'].includes(site)) row.stripe=await safe(()=>paid(site,days));
   }
   console.log(JSON.stringify(output,null,2));

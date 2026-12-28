@@ -17,6 +17,7 @@ Read the diff against the default branch. Ship only this thread's work. If other
 | Memodesk | Web-only change: PR, merge, Vercel deploys, no version bump. App or native change: its `RELEASE.md` submits to the stores, so ask for the bump first. |
 | ClinicHub | PR, merge, then `scripts/deploy-clinichub.sh` from this skill: dry run, read it, then `--apply`. Pushing main does not deploy. Mobile builds are separate. |
 | HowMuchLeft | Website (`web/`): merge to main, Vercel deploys. Mac app: `scripts/release.sh <version> "notes"`; `/ship` means the next patch version. |
+| SpeakInstead | Website (`web/`): run `node scripts/seo-check.mjs`, merge to main, Vercel deploys, then IndexNow and sitemap (its `AGENTS.md`). Mac app: `scripts/release.sh <version> "notes"`; `/ship` means the next patch version. |
 | Zelot, Portfolio | PR, merge to main, Vercel deploys. Strapi content is separate. |
 | ChirieOK | On Omarchy, no git remote. Follow "Deploy" in its `README.md`. |
 | Anything else | Use its documented release steps. If there are none, ask. Never invent a deploy. |

@@ -156,4 +156,5 @@ printf '    Antigravity  /t3-crew  /t3-crew-default    pi     /skill:t3-crew  /s
 printf '  council:\n'
 printf '    Claude  /council    Codex  $council    Antigravity  /council    pi  /skill:council\n'
 printf '  Workflow: /ship in any app thread, /improve in HQ. Codex: $ship and $improve.\n'
+printf '  New app or domain: /new-app. Codex: $new-app.\n'
 printf '  Reports: /growth all 7 and /automation-health in HQ. Codex also accepts $growth and $automation-health.\n'

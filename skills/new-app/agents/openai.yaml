@@ -1,0 +1,4 @@
+interface:
+  display_name: "New App"
+  short_description: "Set up a new app's domain, search, listings, routines and backups"
+  default_prompt: "Use $new-app to set up the domain I just bought."
