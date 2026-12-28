@@ -55,7 +55,7 @@ In this repo: `skills/growth` (script and names), the table in `skills/ship`, an
 - Private repo, pushed. Add `renovate.json` (copy SpeakInstead's), then the user gives Renovate access to the repo: https://github.com/apps/renovate/installations/new.
 - Vault: add the app to `APPS` in `~/Projects/Personal/servers/stacks/infisical/tools/provision.py` as `docs/secrets-vault.md` there describes. Running it gives the dev and release agents read access to the new projects, so ask the user before you run it. Update that doc and the project list in `bin/vault`.
 - Mac app: store the Sparkle private key in `<app>-prod` as `SPARKLE_ED_PRIVATE_KEY`. Read it from its file inside the script, never as an argument, and compare hashes afterwards. Losing it means installed apps can never update.
-- The Developer ID certificate is shared by all the Mac apps. Exporting it needs the user at the Mac.
+- The Developer ID certificate is shared by all the Mac apps and already in the vault (`shared-prod`). Only a renewed one needs storing again.
 
 ## 7. Look, review, notes
 
