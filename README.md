@@ -417,6 +417,7 @@ When active, Hermes stays in the coordinator pane and uses existing visible Herd
 - A `SessionStart` hook chain (`herdr-agent-state.sh session`, then `orchestrator-session-start.sh`)
 - A `statusLine` command (`orchestrator-statusline.sh`) that shows model/dir info plus an orchestrator badge
 - `spinnerVerbs`, `autoUpdatesChannel`, `tui`, `theme`, `shiftEnterKeyBindingInstalled` cosmetic/behavior tweaks
+- `cleanupPeriodDays = 3650` - keeps session files for 10 years (the default deletes them after 30 days)
 
 `~/.claude/settings.local.json` (allows `Bash(ssh:*)` on this machine) is intentionally not tracked — it's excluded by this machine's global gitignore (`**/.claude/settings.local.json`) since it's meant to stay local, not synced.
 

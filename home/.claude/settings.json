@@ -36,5 +36,6 @@
   "tui": "fullscreen",
   "skipDangerousModePermissionPrompt": true,
   "theme": "dark-ansi",
-  "shiftEnterKeyBindingInstalled": true
+  "shiftEnterKeyBindingInstalled": true,
+  "cleanupPeriodDays": 3650
 }
