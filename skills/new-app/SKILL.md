@@ -33,6 +33,8 @@ Only the portfolio and zelot.dev list the apps. The apps never link to each othe
 
 Deploy with the `ship` skill, then IndexNow and sitemap for both sites.
 
+**Directory sites** (public, so ask first): AlternativeTo, Product Hunt and SaaSHub. Accounts, rules and what to prepare are in `~/Projects/Personal/hq/history/directories.md`. SaaSHub wants a person to submit, so prepare it and let the user press the button. Log what was submitted there.
+
 ## 5. Routines
 
 Update in place with `schedule_task` (id and prompt only). Never recreate one. Read the current prompt first, change only the app list, then compare old and new.
