@@ -33,7 +33,7 @@ Only the portfolio and zelot.dev list the apps. The apps never link to each othe
 
 Deploy with the `ship` skill, then IndexNow and sitemap for both sites.
 
-**Directory sites** (public, so ask first): AlternativeTo, Product Hunt and SaaSHub. Accounts, rules and what to prepare are in `~/Projects/Personal/hq/history/directories.md`. SaaSHub wants a person to submit, so prepare it and let the user press the button. Log what was submitted there.
+**Directory sites** (public, so ask first): AlternativeTo, Product Hunt and SaaSHub, plus the official MCP Registry if the app has a public MCP server. Accounts, rules and what to prepare are in `~/Projects/Personal/hq/history/directories.md`. SaaSHub wants a person to submit, so prepare it and let the user press the button. Log what was submitted there.
 
 ## 5. Routines
 
