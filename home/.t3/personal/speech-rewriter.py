@@ -72,7 +72,8 @@ CACHE_MAX = 40
 
 
 def clean_for_speech(raw: str) -> str:
-    text = str(raw or "")
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", str(raw or ""))
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
     text = re.sub(r"(?:^|\n)\s*Local changes:[^\n]*", "", text, flags=re.I)
     text = re.sub(r"\(\s*replaced\b[^)\n]*\)", "", text, flags=re.I)
     text = re.sub(r'"[^"\n]*[^\x00-\x7F][^"\n]*"\s*/\s*("[^"\n]+")', r"\1", text)
@@ -120,6 +121,49 @@ def clean_for_speech(raw: str) -> str:
     return text
 
 
+# What the user has to do or decide is copied from the reply, not left to the model, which
+# sometimes drops it. Only sentences aimed at the user count, and the last ones win.
+ACTION_START_RE = re.compile(
+    r"^(?:so |then |now |also |and |if [^,]{3,80}, )?(?:please|tell me|say|reply|choose|pick|tap|click|open|check|"
+    r"test|try|refresh|confirm|approve|send me|let me know|sign in|log in|restart|install|"
+    r"(?:don['’]t|do not) (?:click|open|tap|delete|close|reply|send|restart))\b", re.I)
+ACTION_ANY_RE = re.compile(
+    r"\b(?:please|you(?:['’]ll| will)? (?:need|have) to|i need you to|needs? your|waiting (?:for|on) you|"
+    r"your (?:ok|okay|go|approval|answer|decision|choice))\b", re.I)
+NO_ACTION_RE = re.compile(r"\b(?:don['’]t|do not|won['’]t|no longer|nothing|no) (?:\w+ ){0,2}(?:need|have)\b|\bnothing (?:needs|else)\b", re.I)
+ACTION_MAX_CHARS = 260
+
+
+def user_actions(raw: str) -> str:
+    """The reply's question or request to the user, word for word (empty if there is none)."""
+    text = re.sub(r"```.*?```", "", str(raw or ""), flags=re.S)
+    lines = [line for line in text.split("\n") if not line.lstrip().startswith((">", "|", "#"))]
+    text = clean_for_speech("\n".join(lines))
+    text = re.sub(r"\*\*|__|`", "", text)
+    text = re.sub(r"\s*(?:→|->)\s*", ", then ", text)
+    found = []
+    for line in text.split("\n"):
+        line = re.sub(r"^\s*(?:[-•*]|\d+[.)])\s+", "", line).strip()
+        for sentence in re.split(r"(?<=[.!?])\s+(?=[\"“'A-Z])", line):
+            sentence = re.sub(r"^(?:next|action|to do|your turn)\s*:\s*", "", sentence.strip(), flags=re.I)
+            if len(sentence) < 8 or len(sentence) > ACTION_MAX_CHARS or sentence.endswith(":"):
+                continue
+            if re.match(r"^[^.?!,:]{2,30}:\s", sentence):  # a label such as "Open chats: ..."
+                sentence = sentence.split(":", 1)[1].strip()
+            asks = sentence.endswith("?") or ACTION_START_RE.search(sentence) or ACTION_ANY_RE.search(sentence)
+            if asks and not NO_ACTION_RE.search(sentence) and sentence not in found:
+                found.append(sentence if sentence[-1] in ".!?" else sentence + ".")
+    # Questions matter most; then the requests closest to the end.
+    questions = [s for s in found if s.endswith("?")][-1:]
+    rest = [s for s in found if s not in questions]
+    picked = list(questions)
+    for sentence in reversed(rest):
+        if len(picked) >= 2 or sum(map(len, picked)) + len(sentence) > ACTION_MAX_CHARS:
+            break
+        picked.append(sentence)
+    return " ".join(s for s in found if s in picked)
+
+
 def rewrite_text(raw: str) -> tuple[str, bool, int]:
     t0 = time.monotonic()
     cleaned = clean_for_speech(raw)
@@ -131,6 +175,13 @@ def rewrite_text(raw: str) -> tuple[str, bool, int]:
         return CACHE[cleaned], True, 0
 
     bounded = f"{cleaned[:3200]}\n...\n{cleaned[-900:]}" if len(cleaned) > 4200 else cleaned
+    actions = user_actions(raw)
+    if actions:
+        # Said word for word after the summary, so the model only has to give the outcome.
+        bounded += (
+            "\n\n(Summarize only the outcome, in 1-2 short sentences. Leave out questions and requests "
+            f"to the user, they are added separately: {actions})"
+        )
     req_body = json.dumps(
         {
             "model": OLLAMA_MODEL,
@@ -177,6 +228,9 @@ def rewrite_text(raw: str) -> tuple[str, bool, int]:
 
     if len(spoken) < 10:
         raise RuntimeError("Ollama returned empty rewrite")
+    if actions:
+        kept = [x for x in re.split(r"(?<=[.!?])\s+", spoken) if not x.endswith("?") and x not in actions]
+        spoken = f"{' '.join(kept)} For you: {actions}".strip()
 
     CACHE[cleaned] = spoken
     while len(CACHE) > CACHE_MAX:
