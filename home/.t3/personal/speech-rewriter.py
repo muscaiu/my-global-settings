@@ -9,6 +9,7 @@ the response, and logs every rewritten summary to ~/.t3/personal/rewriter.log.
 from __future__ import annotations
 
 import collections
+import hashlib
 import json
 import os
 import pathlib
@@ -26,6 +27,8 @@ except Exception as _exc:  # pragma: no cover
     t3_reviewers = None
     print(f"[rewriter] Reviewer store unavailable: {_exc}", file=sys.stderr, flush=True)
 
+SUMMARY_DIR = pathlib.Path.home() / ".t3" / "personal" / "summaries" / "latest"
+SUMMARY_MAX_AGE_S = 15 * 60
 PROBE_PATH = pathlib.Path.home() / ".t3" / "personal" / "reviewer-probe.json"
 
 HOST = "127.0.0.1"
@@ -252,6 +255,20 @@ class Handler(BaseHTTPRequestHandler):
         result["own"] = t3_reviewers.own_choice(thread)
         self._send_json(200, result)
 
+    def _summary_get(self) -> None:
+        """The thread's latest `say-summary` text, if it is recent."""
+        if not self._origin_ok():
+            self._send_json(403, {"error": "origin not allowed"})
+            return
+        thread = (parse_qs(urlsplit(self.path).query).get("thread") or [""])[0]
+        path = SUMMARY_DIR / f"{hashlib.sha256(thread.encode('utf-8')).hexdigest()}.txt"
+        try:
+            fresh = time.time() - path.stat().st_mtime <= SUMMARY_MAX_AGE_S
+            text = path.read_text("utf-8").strip() if fresh else ""
+        except OSError:
+            text = ""
+        self._send_json(200, {"spoken": text})
+
     def _reviewer_post(self) -> None:
         if t3_reviewers is None:
             self._send_json(503, {"error": "reviewer store unavailable"})
@@ -295,6 +312,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if urlsplit(self.path).path == "/reviewer":
             self._reviewer_get()
+            return
+        if urlsplit(self.path).path == "/summary":
+            self._summary_get()
             return
         self._send_json(404, {"error": "not found"})
 

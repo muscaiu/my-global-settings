@@ -22,4 +22,11 @@ make() { pocket-tts generate --voice paul --text "$TEXT" --output-path "$TMP/s.w
 HF_HUB_OFFLINE=1 make || make || { tail -3 "$TMP/log" >&2; exit 1; }
 OUT="$DIR/summary-$(date +%Y%m%d-%H%M%S)-$$.m4a"
 ffmpeg -v error -i "$TMP/s.wav" -filter:a atempo=1.25 -c:a aac -b:a 64k "$OUT"
+# Keep the text per thread: the desktop add-on speaks it if the last message holds only the audio.
+if [ -n "${T3CODE_THREAD_ID:-}" ]; then
+  mkdir -p "$DIR/latest"
+  find "$DIR/latest" -maxdepth 1 -name '*.txt' -mtime +1 -delete
+  KEY=$(printf '%s' "$T3CODE_THREAD_ID" | shasum -a 256 | cut -c1-64)
+  printf '%s' "$TEXT" > "$DIR/latest/$KEY.txt"
+fi
 echo "![Spoken summary]($OUT)"

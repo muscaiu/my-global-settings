@@ -26,6 +26,7 @@
   const SMART_SPEECH_ENABLED = true;
   const REWRITER_ENABLED = true;
   const REWRITER_URL = "http://127.0.0.1:11435/rewrite";
+  const SUMMARY_URL = "http://127.0.0.1:11435/summary";
   const REWRITER_WARM_URL = "http://127.0.0.1:11435/warm";
   const REWRITER_TIMEOUT_MS = 10000;
   const REWRITER_MIN_CHARS = 120; // Ultra-short plain replies speak directly with 0ms delay
@@ -247,6 +248,31 @@
     }
   }
 
+  // Some agents put only the spoken-summary audio and the "Local changes" line in their last
+  // message. Nothing is left to speak then, so use the summary text say-summary kept for the thread.
+  function isOnlyFooter(raw) {
+    const rest = String(raw || "").replace(/!?\[Spoken summary\](?:\([^)]*\))?/gi, "");
+    return cleanForSpeech(rest).replace(/Spoken summary/gi, "").trim() === "";
+  }
+
+  async function savedThreadSummary(origFetch) {
+    try {
+      const route = location.hash.startsWith("#/")
+        ? location.hash.slice(1).split("?")[0]
+        : location.pathname;
+      const segs = route.split("/").filter(Boolean);
+      if (segs[0] === "threads") segs.shift();
+      const thread = decodeURIComponent(segs[1] || "");
+      const resp = await origFetch(`${SUMMARY_URL}?thread=${encodeURIComponent(thread)}`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(2000),
+      });
+      return resp.ok ? (await resp.json()).spoken || null : null;
+    } catch {
+      return null;
+    }
+  }
+
   function installSpeechFetchInterceptor() {
     if (window.__t3PersonalFetchWrapped || typeof window.fetch !== "function") return;
     window.__t3PersonalFetchWrapped = true;
@@ -294,7 +320,9 @@
                 payload.text.trim().length > 0
               ) {
                 const beforeLen = payload.text.length;
-                const aiSpoken = await rewriteWithLocalService(origFetch, payload.text);
+                const aiSpoken = isOnlyFooter(payload.text)
+                  ? await savedThreadSummary(origFetch)
+                  : await rewriteWithLocalService(origFetch, payload.text);
                 const rewritten = aiSpoken || smartSpeechText(payload.text);
                 if (rewritten && rewritten !== payload.text) {
                   window.__t3LastSpoken = {
