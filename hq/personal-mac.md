@@ -31,6 +31,7 @@ Pick by what the task covers: one project goes in that project's group, even for
 | SpeakInstead | 431b8ea0-3653-4450-9ca2-5dd3f5674509 | mic, lime |
 | Research | 43b72847-409e-4b2d-8d84-456dbe6f55ad | flask-conical, cyan |
 | Video Editing | e6e12f1b-6753-4d80-84fb-f682bd54bbfc | clapperboard, purple |
+| EV Charging | 384093e0-1795-41d7-ac3e-600a1aa75138 | plug-zap, green |
 
 New project or new all-projects topic: use a new UUID, a short name and an unused color, then add its row here. The other machine keeps its own copy of this table, so mention the new row in your reply for HQ to copy over.
 
