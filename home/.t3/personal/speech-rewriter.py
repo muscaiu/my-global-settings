@@ -38,8 +38,8 @@ PROBE_PATH = pathlib.Path.home() / ".t3" / "personal" / "reviewer-probe.json"
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("T3_REWRITER_PORT", "11435"))
 OLLAMA_URL = os.environ.get("T3_OLLAMA_URL", "http://127.0.0.1:11434/api/generate")
-OLLAMA_MODEL = os.environ.get("T3_REWRITER_MODEL", "qwen2.5:7b")
-OLLAMA_TIMEOUT_S = float(os.environ.get("T3_REWRITER_TIMEOUT_S", "12"))
+OLLAMA_MODEL = os.environ.get("T3_REWRITER_MODEL", "gemma4:26b")
+OLLAMA_TIMEOUT_S = float(os.environ.get("T3_REWRITER_TIMEOUT_S", "20"))
 
 SPOKEN_REWRITE_SYSTEM = """Summarize this coding agent's message into a very brief, natural spoken English status update for a busy developer.
 
@@ -188,7 +188,8 @@ def rewrite_text(raw: str) -> tuple[str, bool, int]:
             "system": SPOKEN_REWRITE_SYSTEM,
             "prompt": bounded,
             "stream": False,
-            "keep_alive": "30m",
+            "think": False,
+            "keep_alive": "8h",
             "options": {
                 "temperature": 0.15,
                 "num_ctx": 4096,
@@ -248,7 +249,7 @@ def warm_ollama() -> None:
                 {
                     "model": OLLAMA_MODEL,
                     "prompt": "",
-                    "keep_alive": "30m",
+                    "keep_alive": "8h",
                     "options": {"num_ctx": 4096},
                 }
             ).encode("utf-8"),

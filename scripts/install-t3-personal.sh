@@ -6,7 +6,7 @@
 # - Installs a LaunchAgent that re-syncs Nightly's bundled UI + mods.js automatically
 #   whenever T3 Code (Nightly).app updates or mods.js is edited (never modifies the .app bundle)
 # - Links `reviewer-for` (per-thread Reviewer setting from the thread panel) into ~/.local/bin
-# - If Ollama is installed, configures a localhost-only LaunchAgent with T3 CORS and pulls qwen2.5:3b
+# - If Ollama is installed, configures a localhost-only LaunchAgent with T3 CORS and pulls the model below
 set -euo pipefail
 
 REPO_DIR="${0:A:h:h}"
@@ -19,7 +19,7 @@ SYNC_PLIST="$LAUNCH_AGENTS/$SYNC_LABEL.plist"
 
 OLLAMA_LABEL="com.cris.t3-ollama"
 OLLAMA_PLIST="$LAUNCH_AGENTS/$OLLAMA_LABEL.plist"
-OLLAMA_MODEL="qwen2.5:7b"
+OLLAMA_MODEL="gemma4:26b"
 
 REWRITER_LABEL="com.cris.t3-speech-rewriter"
 REWRITER_PLIST="$LAUNCH_AGENTS/$REWRITER_LABEL.plist"
