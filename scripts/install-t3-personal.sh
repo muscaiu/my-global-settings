@@ -36,6 +36,12 @@ chmod +x "$SRC_DIR/sync-frontend.py" "$SRC_DIR/speech-rewriter.py" "$SRC_DIR/t3_
 mkdir -p "$HOME/.local/bin"
 ln -sfn "$SRC_DIR/t3_reviewers.py" "$HOME/.local/bin/reviewer-for"
 
+# `say-summary`: short spoken summary for the T3 iPhone app (tokenizers 0.23 breaks pocket-tts)
+ln -sfn "$SRC_DIR/say-summary" "$HOME/.local/bin/say-summary"
+if command -v uv >/dev/null && ! command -v pocket-tts >/dev/null; then
+  uv tool install pocket-tts --with 'tokenizers<0.23'
+fi
+
 cat > "$SYNC_PLIST" <<PLIST_EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

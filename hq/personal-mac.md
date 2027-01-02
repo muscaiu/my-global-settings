@@ -39,6 +39,12 @@ New project or new all-projects topic: use a new UUID, a short name and an unuse
 
 In a project repo, end your final reply of each turn with one line: `Local changes: none`, or what is left uncommitted or unpushed (files or count, branch, and why, e.g. "3 files on feat/x, not committed: waiting for your test"). Report only; it gives no permission to commit or push. Skip it in HQ and for answers that touched no repo.
 
+## Spoken summary for the phone (user decision, 2 Jan 2027)
+
+The user listens to replies on their iPhone, where T3 reads the whole text. So in a top-level T3 thread, as the last step of each turn, pipe a spoken summary of your final reply to `say-summary` (quoted heredoc on stdin) and put the line it prints on its own line at the end of that reply, above "Local changes".
+- 1-2 short plain sentences: the result, then anything the user must decide or do. No paths, code, links or secrets.
+- Skip it in child tasks and subagents, for replies of one or two sentences, and if the command is missing or fails (don't debug it, don't mention it).
+
 ## Keep AI usage low (user decision, 23 Dec)
 
 Every step re-reads the whole session, so long runs cost far more than they look.
