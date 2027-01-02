@@ -28,7 +28,7 @@
   const REWRITER_URL = "http://127.0.0.1:11435/rewrite";
   const SUMMARY_URL = "http://127.0.0.1:11435/summary";
   const REWRITER_WARM_URL = "http://127.0.0.1:11435/warm";
-  const REWRITER_TIMEOUT_MS = 20000;
+  const REWRITER_TIMEOUT_MS = 10000;
   const REWRITER_MIN_CHARS = 120; // Ultra-short plain replies speak directly with 0ms delay
   const SMART_SHORT_THRESHOLD = 320; // Fallback filter threshold if rewriter service is unavailable
   const SMART_OPENING_LIMIT = 240;
