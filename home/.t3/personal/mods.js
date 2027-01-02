@@ -372,6 +372,17 @@
   // Install immediately (runs before T3's main module)
   installSpeechFetchInterceptor();
 
+  // The "Spoken summary" audio at the end of replies is for the iPhone app. The Mac speaks its own
+  // summary, so hide it here (only that link; other audio in replies still shows).
+  function hideSpokenSummaryLinks() {
+    const style = document.createElement("style");
+    style.id = "t3-personal-hide-spoken-summary";
+    style.textContent =
+      '[data-markdown-copy*="Spoken summary"][data-markdown-copy*="/.t3/personal/summaries/"] { display: none !important; }';
+    (document.head || document.documentElement).appendChild(style);
+  }
+  hideSpokenSummaryLinks();
+
   // Silently pre-warm local rewriter on startup so the first reply is instant
   if (REWRITER_ENABLED && typeof window.fetch === "function") {
     fetch(REWRITER_WARM_URL, { method: "POST" }).catch(() => {});
