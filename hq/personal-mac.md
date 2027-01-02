@@ -41,10 +41,13 @@ In a project repo, end your final reply of each turn with one line: `Local chang
 
 ## Spoken summary for the phone (user decision, 2 Jan 2027)
 
-The user listens to replies on their iPhone, where T3 reads the whole text. So in a top-level T3 thread, once the work is done and **before you write any of your final reply**, pipe a spoken summary of it to `say-summary` (quoted heredoc on stdin). Then write the whole reply as one message, with the line it printed on its own line at the end, above "Local changes".
-- Never send the reply first and the audio line after it: only the last message is read aloud, so the user would hear just "Local changes: none".
-- 1-2 short plain sentences: the result, then anything the user must decide or do. No paths, code, links or secrets.
-- Skip it in child tasks and subagents, for replies of one or two sentences, and if the command is missing or fails (don't debug it, don't mention it).
+The user listens to replies on their iPhone, where T3 reads the whole text. So in a top-level T3 thread, end your final reply with this line, on its own, above "Local changes":
+
+`![Spoken summary](/Users/cris/.t3/personal/summaries/<name>.m4a)`
+
+- Just write the line: no command, no extra step, and don't write the summary or create the file. The Mac sees the finished reply, a free local model summarises it and the audio appears a few seconds later.
+- `<name>` is new for every reply: 2-5 words about it plus 4 random digits, only lowercase letters, digits and hyphens, e.g. `export-button-fixed-4827`.
+- Skip it in child tasks and subagents, and for replies of one or two sentences.
 
 ## Keep AI usage low (user decision, 23 Dec)
 

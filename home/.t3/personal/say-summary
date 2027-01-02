@@ -5,8 +5,11 @@
 #   The export is fixed and live. Nothing else needs you.
 #   EOF
 # Needs ffmpeg and pocket-tts (see scripts/install-t3-personal.sh). Files older than 30 days go.
+# speech-rewriter.py calls it as `say-summary --out <file>` for the links agents put in replies.
 set -euo pipefail
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"
+OUT=""
+if [ "${1:-}" = "--out" ]; then OUT="${2:?file}"; shift 2; fi
 if [ $# -gt 0 ]; then TEXT="$*"; else TEXT=$(cat); fi
 TEXT=$(printf '%s' "$TEXT" | tr '\n' ' ')
 [ -n "${TEXT// /}" ] || { echo "say-summary: no text" >&2; exit 1; }
@@ -14,14 +17,15 @@ TEXT=$(printf '%s' "$TEXT" | tr '\n' ' ')
 
 DIR="$HOME/.t3/personal/summaries"
 mkdir -p "$DIR"
-find "$DIR" -maxdepth 1 -name 'summary-*.m4a' -mtime +30 -delete
+find "$DIR" -maxdepth 1 -name '*.m4a' -mtime +30 -delete
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 make() { pocket-tts generate --voice paul --text "$TEXT" --output-path "$TMP/s.wav" >"$TMP/log" 2>&1; }
 # Offline first (fast, no network); online only if the voice model isn't downloaded yet.
 HF_HUB_OFFLINE=1 make || make || { tail -3 "$TMP/log" >&2; exit 1; }
-OUT="$DIR/summary-$(date +%Y%m%d-%H%M%S)-$$.m4a"
-ffmpeg -v error -i "$TMP/s.wav" -filter:a atempo=1.25 -c:a aac -b:a 64k "$OUT"
+[ -n "$OUT" ] || OUT="$DIR/summary-$(date +%Y%m%d-%H%M%S)-$$.m4a"
+ffmpeg -v error -i "$TMP/s.wav" -filter:a atempo=1.25 -c:a aac -b:a 64k "$TMP/s.m4a"
+mv -f "$TMP/s.m4a" "$OUT"
 # Keep the text per thread: the desktop add-on speaks it if the last message holds only the audio.
 if [ -n "${T3CODE_THREAD_ID:-}" ]; then
   mkdir -p "$DIR/latest"

@@ -9,12 +9,16 @@ the response, and logs every rewritten summary to ~/.t3/personal/rewriter.log.
 from __future__ import annotations
 
 import collections
+import datetime
 import hashlib
 import json
 import os
 import pathlib
 import re
+import sqlite3
+import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -43,6 +47,7 @@ Strict rules:
 - Maximum 2 short sentences (3 ONLY if there is an important caveat, suggestion, or action needed from the user).
 - State ONLY: (1) the high-level goal/outcome of what was done, (2) whether checks/push succeeded or failed, and (3) any suggestion or action that needs the user's attention.
 - DO NOT list sub-items, bullet points, individual UI labels (like eyebrow, intro, card body, placeholder, headings), quotes, before/after text, translations, file names, line numbers, or technical details. Summarize the whole change at one level higher.
+- If the message answers a question or explains something, say the answer itself. Never say something was changed, built or sent unless the message says it was. Offers ("I can...") are not done yet.
 - Strictly English only—never quote, pronounce, or translate non-English text.
 - If nothing needs the user's attention, do NOT say "ready for review", "let me know", or ask a question.
 - Never start with "Sure", "Okay", "Alright", or "Here's". Output ONLY the spoken sentences.
@@ -55,7 +60,12 @@ I updated the signup and login copy so it stays generic across all clinic types.
 Example 2 input:
 Migrated the Stripe webhook handler and updated 4 unit tests. All 38 tests pass. I recommend rotating the staging webhook secret before merging. Ready for you to approve merging PR #42?
 Example 2 output:
-I migrated the Stripe webhook handler and all 38 tests pass. I recommend rotating the staging webhook secret before merging, and PR 42 is ready for your approval."""
+I migrated the Stripe webhook handler and all 38 tests pass. I recommend rotating the staging webhook secret before merging, and PR 42 is ready for your approval.
+
+Example 3 input:
+Yes, a little. The nightly backup is free, but the hourly one uses about 2 GB of paid storage a month. I'd keep both. If you'd rather save, I can turn the hourly one off.
+Example 3 output:
+Yes, a little: the nightly backup is free, but the hourly one uses about 2 gigabytes of paid storage a month. I'd keep both, but I can turn the hourly one off if you want."""
 
 CACHE: collections.OrderedDict[str, str] = collections.OrderedDict()
 CACHE_MAX = 40
@@ -352,7 +362,81 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(502, {"error": str(exc)})
 
 
+# --- Spoken summaries for the T3 iPhone app -------------------------------------------------
+# Agents end a reply with ![Spoken summary](~/.t3/personal/summaries/<name>.m4a), a file that does
+# not exist yet. This thread finds finished replies with such a link in T3's database (read-only),
+# has Ollama write the summary and say-summary make the audio, so it costs no AI plan usage.
+# The phone fetches the file only when it is tapped.
+STATE_DB = pathlib.Path(os.environ.get("T3_STATE_DB", str(pathlib.Path.home() / ".t3/userdata/statev2.sqlite")))
+SUMMARIES = pathlib.Path.home() / ".t3" / "personal" / "summaries"
+SAY_SUMMARY = pathlib.Path(__file__).resolve().parent / "say-summary"
+LINK_RE = re.compile(r"!\[Spoken summary\]\(" + re.escape(str(SUMMARIES)) + r"/([a-z0-9][a-z0-9-]{2,80})\.m4a\)")
+MADE_BY_COMMAND_RE = re.compile(r"^summary-\d{8}-\d{6}-\d+$")
+WATCH_EVERY_S = 2
+WATCH_MAX_AGE_S = 60 * 60
+
+
+def pending_summaries() -> list[tuple[str, pathlib.Path, str]]:
+    con = sqlite3.connect(f"file:{STATE_DB}?mode=ro", uri=True, timeout=2)
+    try:
+        rows = con.execute(
+            "select message_id, updated_at, json_extract(payload_json, '$.text')"
+            " from orchestration_v2_projection_messages"
+            " where rowid > (select max(rowid) from orchestration_v2_projection_messages) - 300"
+            " and role = 'assistant' and streaming = 0 and payload_json like '%[Spoken summary](%'"
+        ).fetchall()
+    finally:
+        con.close()
+    found = []
+    for message_id, updated_at, text in rows:
+        links = LINK_RE.findall(text or "")
+        if not links or MADE_BY_COMMAND_RE.match(links[-1]):
+            continue
+        done_at = datetime.datetime.fromisoformat(updated_at.replace("Z", "+00:00")).timestamp()
+        out = SUMMARIES / f"{links[-1]}.m4a"
+        if time.time() - done_at > WATCH_MAX_AGE_S or (out.exists() and out.stat().st_mtime >= done_at):
+            continue
+        found.append((message_id, out, LINK_RE.sub("", text)))
+    return found
+
+
+def watch_summaries() -> None:
+    tries: collections.Counter[str] = collections.Counter()
+    last_error = ""
+    while True:
+        try:
+            for message_id, out, text in pending_summaries():
+                if tries[message_id] >= 3:
+                    continue
+                tries[message_id] += 1
+                t0 = time.monotonic()
+                try:
+                    spoken = rewrite_text(text)[0]
+                except Exception as exc:
+                    if tries[message_id] < 3:
+                        raise
+                    print(f"[summary] Ollama failed, reading the start instead: {exc}", flush=True)
+                    spoken = clean_for_speech(text)
+                spoken = re.sub(r"\s+", " ", spoken).strip()
+                if len(spoken) > 590:
+                    spoken = spoken[:590].rsplit(" ", 1)[0]
+                SUMMARIES.mkdir(parents=True, exist_ok=True)
+                subprocess.run(
+                    [str(SAY_SUMMARY), "--out", str(out)],
+                    input=spoken, text=True, check=True, capture_output=True, timeout=90,
+                    env={k: v for k, v in os.environ.items() if k != "T3CODE_THREAD_ID"},
+                )
+                print(f"[summary] {time.monotonic() - t0:.1f}s | {out.name} | {spoken}", flush=True)
+            last_error = ""
+        except Exception as exc:
+            if str(exc) != last_error:
+                last_error = str(exc)
+                print(f"[summary] ERROR: {exc}", file=sys.stderr, flush=True)
+        time.sleep(WATCH_EVERY_S)
+
+
 def main() -> None:
+    threading.Thread(target=watch_summaries, name="summaries", daemon=True).start()
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"[rewriter] Listening on http://{HOST}:{PORT} (model={OLLAMA_MODEL})", flush=True)
     server.serve_forever()
